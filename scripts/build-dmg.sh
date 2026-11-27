@@ -92,7 +92,9 @@ mouse-keeper $VERSION
 
 使用
   - App 只显示在菜单栏，没有主窗口，也没有 Dock 图标。
-  - 点击菜单栏图标可启动/停止 daemon、调整空闲时间和移动幅度。
+  - 点击菜单栏图标可启动/停止 daemon、调整空闲时间、移动幅度和静默时段。
+  - 静默时段支持每天一个 HH:mm 时间窗口，例如 23:00–07:00；
+    窗口内 daemon 不 nudge，菜单栏图标会变成月牙。
   - 如需重置系统空闲计时器，请在菜单里点击
     “辅助功能：未授权，点击申请…”，给 Mouse Keeper.app 授权即可；
     App 会在每次 nudge 后代发活动事件。
@@ -101,7 +103,7 @@ mouse-keeper $VERSION
 
 卸载
   1. 在菜单栏菜单里点“停止”。
-  2. 点“退出 mouse-keeper”。
+  2. 点“退出 Mouse Keeper”。
   3. 将 Applications 中的 Mouse Keeper.app 拖到废纸篓。
   4. 可选：删除 ~/Library/Application Support/mouse-keeper
      以清除配置、状态和日志。

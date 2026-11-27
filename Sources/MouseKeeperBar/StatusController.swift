@@ -119,6 +119,7 @@ final class StatusController: NSObject {
             menu.addItem(.separator())
             menu.addItem(idleItem(current: current.config.idleThreshold))
             menu.addItem(distanceItem(current: current.config.distance))
+            menu.addItem(quietItem(current: current))
 
             menu.addItem(.separator())
             addPermissionItems(current)
@@ -149,15 +150,24 @@ final class StatusController: NSObject {
     }
 
     private func addStatusSection(_ current: StatusSnapshot) {
-        menu.addItem(infoItem(
-            "Mouse Keeper · \(current.running ? "运行中" : "已停止")"
-        ))
+        let quiet = current.running && current.quietActive == true
+        let stateText = quiet ? "静默中" : (current.running ? "运行中" : "已停止")
+        menu.addItem(infoItem("Mouse Keeper · \(stateText)"))
 
         if current.running {
-            let idle = current.idleSeconds.map(durationText) ?? "—"
-            menu.addItem(infoItem(
-                "空闲 \(idle) · 已 nudge \(current.nudgeCount ?? 0) 次"
-            ))
+            if quiet, let window = quietWindow(current) {
+                menu.addItem(infoItem(
+                    "静默中 · 已 nudge \(current.nudgeCount ?? 0) 次"
+                ))
+                menu.addItem(infoItem(
+                    "时段 \(window.displayText) · \(window.end) 恢复"
+                ))
+            } else {
+                let idle = current.idleSeconds.map(durationText) ?? "—"
+                menu.addItem(infoItem(
+                    "空闲 \(idle) · 已 nudge \(current.nudgeCount ?? 0) 次"
+                ))
+            }
             if let lastNudge = current.lastNudgeAt {
                 menu.addItem(infoItem(
                     "上次 nudge：\(relativeText(lastNudge))"
@@ -165,7 +175,10 @@ final class StatusController: NSObject {
             } else {
                 menu.addItem(infoItem("上次 nudge：从未"))
             }
-            if let note = current.note, let text = noteText(note) {
+            if let note = current.note,
+               let text = noteText(note),
+               !(quiet && note == "quiet hours")
+            {
                 menu.addItem(infoItem("暂停：\(text)"))
             }
         } else {
@@ -293,6 +306,72 @@ final class StatusController: NSObject {
         return item
     }
 
+    private func quietItem(current: StatusSnapshot) -> NSMenuItem {
+        let window = quietWindow(current)
+        let item = NSMenuItem(
+            title: "静默时段：\(window?.displayText ?? "关闭")",
+            action: nil,
+            keyEquivalent: ""
+        )
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+
+        let off = actionItem(
+            "关闭",
+            #selector(setQuietPreset(_:)),
+            representedObject: "off"
+        )
+        if window == nil {
+            off.state = .on
+        }
+        submenu.addItem(off)
+        submenu.addItem(.separator())
+
+        let presets: [(String, String)] = [
+            ("23:00–07:00", "23:00-07:00"),
+            ("22:00–08:00", "22:00-08:00"),
+            ("11:30–13:30", "11:30-13:30"),
+            ("12:00–14:00", "12:00-14:00"),
+        ]
+        for (label, raw) in presets {
+            let preset = actionItem(
+                label,
+                #selector(setQuietPreset(_:)),
+                representedObject: raw
+            )
+            if quietMatches(window, raw: raw) {
+                preset.state = .on
+            }
+            submenu.addItem(preset)
+        }
+
+        if let window, !presets.contains(where: { quietMatches(window, raw: $0.1) }) {
+            submenu.addItem(.separator())
+            submenu.addItem(infoItem("当前：\(window.displayText)"))
+        }
+
+        submenu.addItem(.separator())
+        submenu.addItem(actionItem(
+            "自定义…",
+            #selector(customQuietHours)
+        ))
+
+        item.submenu = submenu
+        return item
+    }
+
+    private func quietWindow(_ current: StatusSnapshot) -> QuietWindow? {
+        current.quietHours ?? current.config.quietHours
+    }
+
+    private func quietMatches(_ window: QuietWindow?, raw: String) -> Bool {
+        guard let window else { return false }
+        let parts = raw.split(separator: "-", maxSplits: 1)
+        guard parts.count == 2 else { return false }
+        return window.startTime?.text == String(parts[0])
+            && window.endTime?.text == String(parts[1])
+    }
+
     private func moreItem(_ current: StatusSnapshot) -> NSMenuItem {
         let item = NSMenuItem(
             title: "更多",
@@ -386,6 +465,22 @@ final class StatusController: NSObject {
         }
         runAction([
             "config", "set", "--distance", numberText(distance),
+        ])
+    }
+
+    @objc private func setQuietPreset(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        runAction(["config", "set", "--quiet", raw])
+    }
+
+    @objc private func customQuietHours() {
+        guard let window = QuietHoursPrompt.run(
+            current: snapshot?.quietHours ?? snapshot?.config.quietHours
+        ) else {
+            return
+        }
+        runAction([
+            "config", "set", "--quiet", "\(window.start)-\(window.end)",
         ])
     }
 
@@ -649,16 +744,25 @@ final class StatusController: NSObject {
         guard let button = statusItem.button else { return }
 
         let running = snapshot?.running ?? false
-        button.image = StatusIcon.image(running: running)
+        let quiet = running && snapshot?.quietActive == true
+        button.image = StatusIcon.image(running: running, quiet: quiet)
         button.appearsDisabled = false
-        button.setAccessibilityValue(running ? "运行中" : "已停止")
+        button.setAccessibilityValue(
+            quiet ? "静默中" : (running ? "运行中" : "已停止")
+        )
 
         if let lastError {
             button.toolTip = "Mouse Keeper：\(shorten(lastError))"
         } else if let snapshot {
             if snapshot.running {
-                let idle = snapshot.idleSeconds.map(durationText) ?? "—"
-                button.toolTip = "Mouse Keeper 运行中 · 空闲 \(idle)"
+                if quiet,
+                   let window = quietWindow(snapshot)
+                {
+                    button.toolTip = "Mouse Keeper 静默中 · \(window.end) 恢复"
+                } else {
+                    let idle = snapshot.idleSeconds.map(durationText) ?? "—"
+                    button.toolTip = "Mouse Keeper 运行中 · 空闲 \(idle)"
+                }
             } else {
                 button.toolTip = "Mouse Keeper 已停止 · 空闲 "
                     + "\(durationText(snapshot.config.idleThreshold))"
@@ -752,6 +856,10 @@ final class StatusController: NSObject {
         switch note {
         case "screen locked":
             return "屏幕已锁定"
+        case "display asleep":
+            return "屏幕已休眠"
+        case "quiet hours":
+            return "静默时段"
         case "mouse button held":
             return "鼠标按键按住中"
         default:

@@ -1,31 +1,41 @@
 import AppKit
 
-/// A hand-drawn menu bar template icon. The running variant pairs the same
-/// pointer as the app icon with a small mint-like pulse arc; the stopped
-/// variant replaces the arc with pause bars. Template rendering lets macOS
-/// tint it correctly in light and dark menu bars.
+/// A hand-drawn menu bar template icon. The pointer stays the same in all
+/// states: a pulse arc means running, pause bars mean stopped, and a crescent
+/// moon means quiet hours. Template rendering lets macOS tint it correctly in
+/// light and dark menu bars.
 @MainActor
 enum StatusIcon {
-    private static let runningImage = make(running: true)
-    private static let stoppedImage = make(running: false)
-
-    static func image(running: Bool) -> NSImage {
-        running ? runningImage : stoppedImage
+    enum State: Sendable {
+        case stopped
+        case running
+        case quiet
     }
 
-    private static func make(running: Bool) -> NSImage {
+    private static let stoppedImage = make(state: .stopped)
+    private static let runningImage = make(state: .running)
+    private static let quietImage = make(state: .quiet)
+
+    static func image(running: Bool, quiet: Bool = false) -> NSImage {
+        if quiet {
+            return quietImage
+        }
+        return running ? runningImage : stoppedImage
+    }
+
+    private static func make(state: State) -> NSImage {
         let image = NSImage(
             size: NSSize(width: 18, height: 18),
             flipped: true
         ) { _ in
-            draw(running: running)
+            draw(state: state)
             return true
         }
         image.isTemplate = true
         return image
     }
 
-    private static func draw(running: Bool) {
+    private static func draw(state: State) {
         let cursor = NSBezierPath()
         cursor.move(to: NSPoint(x: 2.8, y: 1.9))
         cursor.line(to: NSPoint(x: 2.8, y: 13.2))
@@ -39,60 +49,89 @@ enum StatusIcon {
         NSColor.black.setFill()
         cursor.fill()
 
-        if running {
-            let center = NSPoint(x: 13.8, y: 4.2)
-            let radius: CGFloat = 2.75
-            let start: CGFloat = 110
-            let end: CGFloat = 350
-            let steps = 48
-
-            let arc = NSBezierPath()
-            for step in 0...steps {
-                let degrees = start
-                    + (end - start) * CGFloat(step) / CGFloat(steps)
-                let angle = degrees * .pi / 180
-                let point = NSPoint(
-                    x: center.x + radius * cos(angle),
-                    y: center.y + radius * sin(angle)
-                )
-                if step == 0 {
-                    arc.move(to: point)
-                } else {
-                    arc.line(to: point)
-                }
-            }
-            arc.lineWidth = 1.4
-            arc.lineCapStyle = .round
-            NSColor.black.setStroke()
-            arc.stroke()
-
-            let endAngle = end * .pi / 180
-            let dot = NSPoint(
-                x: center.x + radius * cos(endAngle),
-                y: center.y + radius * sin(endAngle)
-            )
-            NSBezierPath(
-                ovalIn: NSRect(
-                    x: dot.x - 0.68,
-                    y: dot.y - 0.68,
-                    width: 1.36,
-                    height: 1.36
-                )
-            ).fill()
-        } else {
-            let first = NSBezierPath(
-                roundedRect: NSRect(x: 13.0, y: 2.1, width: 1.45, height: 5.1),
-                xRadius: 0.72,
-                yRadius: 0.72
-            )
-            let second = NSBezierPath(
-                roundedRect: NSRect(x: 15.35, y: 2.1, width: 1.45, height: 5.1),
-                xRadius: 0.72,
-                yRadius: 0.72
-            )
-            first.fill()
-            second.fill()
+        switch state {
+        case .running:
+            drawPulse()
+        case .stopped:
+            drawPauseBars()
+        case .quiet:
+            drawCrescent()
         }
+    }
+
+    private static func drawPulse() {
+        let center = NSPoint(x: 13.8, y: 4.2)
+        let radius: CGFloat = 2.75
+        let start: CGFloat = 110
+        let end: CGFloat = 350
+        let steps = 48
+
+        let arc = NSBezierPath()
+        for step in 0...steps {
+            let degrees = start
+                + (end - start) * CGFloat(step) / CGFloat(steps)
+            let angle = degrees * .pi / 180
+            let point = NSPoint(
+                x: center.x + radius * cos(angle),
+                y: center.y + radius * sin(angle)
+            )
+            if step == 0 {
+                arc.move(to: point)
+            } else {
+                arc.line(to: point)
+            }
+        }
+        arc.lineWidth = 1.4
+        arc.lineCapStyle = .round
+        NSColor.black.setStroke()
+        arc.stroke()
+
+        let endAngle = end * .pi / 180
+        let dot = NSPoint(
+            x: center.x + radius * cos(endAngle),
+            y: center.y + radius * sin(endAngle)
+        )
+        NSBezierPath(
+            ovalIn: NSRect(
+                x: dot.x - 0.68,
+                y: dot.y - 0.68,
+                width: 1.36,
+                height: 1.36
+            )
+        ).fill()
+    }
+
+    private static func drawPauseBars() {
+        let first = NSBezierPath(
+            roundedRect: NSRect(x: 13.0, y: 2.1, width: 1.45, height: 5.1),
+            xRadius: 0.72,
+            yRadius: 0.72
+        )
+        let second = NSBezierPath(
+            roundedRect: NSRect(x: 15.35, y: 2.1, width: 1.45, height: 5.1),
+            xRadius: 0.72,
+            yRadius: 0.72
+        )
+        first.fill()
+        second.fill()
+    }
+
+    /// A crescent moon with a transparent bite. Clearing (rather than filling
+    /// with a background colour) keeps it a proper template image.
+    private static func drawCrescent() {
+        NSColor.black.setFill()
+        NSBezierPath(
+            ovalIn: NSRect(x: 10.7, y: 1.5, width: 6.4, height: 6.4)
+        ).fill()
+
+        guard let context = NSGraphicsContext.current else { return }
+        context.saveGraphicsState()
+        context.compositingOperation = .clear
+        NSColor.clear.setFill()
+        NSBezierPath(
+            ovalIn: NSRect(x: 12.7, y: 2.8, width: 5.7, height: 5.7)
+        ).fill()
+        context.restoreGraphicsState()
     }
 
     static func dumpPreviews(to directory: String) {
@@ -101,15 +140,19 @@ enum StatusIcon {
             at: url,
             withIntermediateDirectories: true
         )
-        for running in [true, false] {
-            guard let data = previewPNG(running: running) else { continue }
-            let name = running ? "status-running.png" : "status-stopped.png"
+        let previews: [(State, String)] = [
+            (.running, "status-running.png"),
+            (.stopped, "status-stopped.png"),
+            (.quiet, "status-quiet.png"),
+        ]
+        for (state, name) in previews {
+            guard let data = previewPNG(state: state) else { continue }
             try? data.write(to: url.appendingPathComponent(name))
         }
     }
 
     private static func previewPNG(
-        running: Bool,
+        state: State,
         scale: CGFloat = 6
     ) -> Data? {
         let side = 18 * scale
@@ -137,7 +180,13 @@ enum StatusIcon {
 
         NSColor(calibratedWhite: 0.92, alpha: 1).setFill()
         NSRect(x: 0, y: 0, width: side, height: side).fill()
-        image(running: running).draw(
+        let image: NSImage
+        switch state {
+        case .running: image = runningImage
+        case .stopped: image = stoppedImage
+        case .quiet: image = quietImage
+        }
+        image.draw(
             in: NSRect(x: 0, y: 0, width: side, height: side),
             from: .zero,
             operation: .sourceOver,

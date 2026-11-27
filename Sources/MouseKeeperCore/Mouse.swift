@@ -51,6 +51,14 @@ public enum Mouse {
         return session["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
+    /// True while the main display is asleep. Posting input events in this
+    /// state can wake the screen, so the daemon pauses instead.
+    public static func displayAsleep() -> Bool {
+        let display = CGMainDisplayID()
+        guard display != 0 else { return false }
+        return CGDisplayIsAsleep(display) != 0
+    }
+
     /// Moves the cursor by (at most) `distance` points and puts it back.
     ///
     /// Warping is used for the actual movement because it works without any

@@ -194,10 +194,14 @@ echo "==> building"
 was_running=0
 old_idle=""
 old_distance=""
+old_quiet_start=""
+old_quiet_end=""
 if [ -x "$INSTALLED" ] && old_status="$("$INSTALLED" status --json 2>/dev/null)"; then
     was_running=1
     old_idle="$(printf '%s\n' "$old_status" | sed -n 's/.*"idleThreshold" : \([0-9.]*\).*/\1/p' | head -n 1)"
     old_distance="$(printf '%s\n' "$old_status" | sed -n 's/.*"distance" : \([0-9.]*\).*/\1/p' | head -n 1)"
+    old_quiet_start="$(printf '%s\n' "$old_status" | sed -n 's/.*"start" : "\([0-9][0-9]:[0-9][0-9]\)".*/\1/p' | head -n 1)"
+    old_quiet_end="$(printf '%s\n' "$old_status" | sed -n 's/.*"end" : "\([0-9][0-9]:[0-9][0-9]\)".*/\1/p' | head -n 1)"
 fi
 
 echo "==> installing to $INSTALLED"
@@ -276,6 +280,9 @@ if [ "$START" -eq 1 ] || [ "$was_running" -eq 1 ]; then
     fi
     if [ -n "$old_distance" ]; then
         start_args+=(--distance "$old_distance")
+    fi
+    if [ -n "$old_quiet_start" ] && [ -n "$old_quiet_end" ]; then
+        start_args+=(--quiet "$old_quiet_start-$old_quiet_end")
     fi
     "$INSTALLED" start "${start_args[@]}"
 else

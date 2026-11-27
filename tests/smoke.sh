@@ -50,6 +50,34 @@ check() {
     fi
 }
 
+# Pure model tests (no daemon, no cursor) for the quiet-window boundaries.
+QUIET_TEST="$TMP_DIR/quiet-hours-test"
+if command -v swiftc >/dev/null 2>&1; then
+    if swiftc -O \
+        "$ROOT/Sources/MouseKeeperCore/QuietHours.swift" \
+        "$ROOT/tests/quiet-hours.swift" \
+        -o "$QUIET_TEST" >/dev/null 2>&1
+    then
+        check "quiet-hours boundaries" "$QUIET_TEST"
+    else
+        echo "FAIL - quiet-hours test did not compile" >&2
+        FAILED=1
+    fi
+
+    QUIET_INPUT_TEST="$TMP_DIR/quiet-time-input-test"
+    if swiftc -O \
+        "$ROOT/Sources/MouseKeeperBar/QuietTime.swift" \
+        "$ROOT/Sources/MouseKeeperBar/QuietTimeInput.swift" \
+        "$ROOT/tests/quiet-time-input.swift" \
+        -o "$QUIET_INPUT_TEST" >/dev/null 2>&1
+    then
+        check "quiet-time input mask" "$QUIET_INPUT_TEST"
+    else
+        echo "FAIL - quiet-time input test did not compile" >&2
+        FAILED=1
+    fi
+fi
+
 nudge_seen() {
     local output
     output="$("$BIN" status --json || true)"
@@ -78,9 +106,33 @@ config_has() {
 check "help exits 0" bash -c "'$BIN' --help >/dev/null"
 check "invalid duration is rejected" bash -c "! '$BIN' start --idle nope 2>/dev/null"
 check "config set without values is rejected" bash -c "! '$BIN' config set 2>/dev/null"
+check "invalid quiet time is rejected" bash -c "! '$BIN' config set --quiet 24:00-07:00 2>/dev/null"
+check "equal quiet times are rejected" bash -c "! '$BIN' config set --quiet 10:00-10:00 2>/dev/null"
 
 stop_daemon
 check "not running at test start" not_running
+
+# Quiet hours persist while stopped and can be turned off again.
+"$BIN" config set --quiet 23:00-07:00 >/dev/null
+check "quiet start persists" bash -c "'$BIN' config --json | grep -q '\"start\" : \"23:00\"'"
+check "quiet end persists" bash -c "'$BIN' config --json | grep -q '\"end\" : \"07:00\"'"
+"$BIN" config set --quiet off >/dev/null
+check "quiet off removes the window" bash -c "! '$BIN' config --json | grep -q '\"quietHours\"'"
+
+# A window around the current time must suppress nudges entirely.
+quiet_start="$(date -v-1H +%H:%M)"
+quiet_end="$(date -v+1H +%H:%M)"
+"$BIN" start --idle 1 --distance 1 --quiet "$quiet_start-$quiet_end" >/dev/null
+check "quiet daemon is running" running
+sleep 4
+quiet_status="$("$BIN" status --json || true)"
+check "quiet window is active" bash -c "grep -q '\"quietActive\" : true' <<< '$quiet_status'"
+check "quiet window reports its end" bash -c "grep -q '\"quietEndsAt\"' <<< '$quiet_status'"
+check "quiet window writes a note" bash -c "grep -q '\"note\" : \"quiet hours\"' <<< '$quiet_status'"
+check "quiet window did not nudge" bash -c "! grep -Eq '\"nudgeCount\" : [1-9]' <<< '$quiet_status'"
+"$BIN" stop >/dev/null
+"$BIN" config set --quiet off >/dev/null
+
 
 # Settings persist while the daemon is stopped.
 "$BIN" config set --idle 4m --distance 2 >/dev/null

@@ -16,15 +16,23 @@ Finder 中的文件名是 `Mouse Keeper.app`。
 - 菜单栏 App 启动后**只有菜单栏图标**，没有主窗口，也没有 Dock 图标。
 - 自行绘制的应用图标和菜单栏模板图标：
   - 运行中：光标 + 薄荷色脉冲弧；
-  - 已停止：光标 + 暂停条。
+  - 已停止：光标 + 暂停条；
+  - 静默中：光标 + 月牙。
 - 左键或右键点击菜单栏图标打开菜单：
   - 启动 / 停止
   - 空闲时间：1 / 3 / 5 / 10 / 15 / 30 分钟、1 小时
   - 移动幅度：1 / 2 / 3 / 5 pt
+  - 静默时段：关闭、23:00–07:00、22:00–08:00、11:30–13:30、
+    12:00–14:00，或自定义 HH:mm 时间段
   - 辅助功能权限状态、申请权限、打开系统设置
   - 打开日志、打开状态目录、选择 CLI、重新加载
   - 退出 App
-- 屏幕锁定或按住鼠标键（拖拽中）时自动跳过，不打断操作。
+- **静默时段**：每天一个时间窗口，使用本地时间、24 小时制、分钟精度；
+  开始时间晚于结束时间表示跨夜。窗口内 daemon 继续运行，但不会 nudge；
+  窗口结束时重新计时，第一次 nudge 发生在一个完整空闲阈值之后。
+- 屏幕锁定、屏幕休眠或按住鼠标键（拖拽中）时自动跳过，不打断操作。
+- 系统休眠期间 daemon 被挂起，不会 nudge；唤醒后重置空闲计时，避免刚唤醒
+  就移动鼠标。如果静默时段在休眠期间结束，也从唤醒时重新计时。
 - 如果用户恰好在 nudge 期间移动了鼠标，工具不会把光标拉回去。
 - 菜单栏 App 获得「辅助功能」授权后，会在每次 nudge 后补发一个零位移
   `mouseMoved` 事件来重置系统空闲计时器；即使 daemon 本身没有该权限也能生效。
@@ -68,7 +76,7 @@ APP_DIR=/Applications ./install.sh  # App 安装到 /Applications
 ```
 
 如果安装时 daemon 正在运行，脚本会先停止旧实例，安装完成后自动恢复运行，
-并保留原来的 `--idle` / `--distance` 配置。
+并保留原来的 `--idle` / `--distance` / `--quiet` 配置。
 如果安装时菜单栏 App 正在运行，脚本会先退出旧 App，安装完成后自动重新打开。
 也兼容 `make install`（内部同样调用 `install.sh`）。
 
@@ -80,7 +88,7 @@ APP_DIR=/Applications ./install.sh  # App 安装到 /Applications
 make dmg
 # 或
 ./scripts/build-dmg.sh
-# 生成 dist/mouse-keeper-0.1.2.dmg
+# 生成 dist/mouse-keeper-0.2.0.dmg
 ```
 
 打开 DMG 后，把 `Mouse Keeper.app` 拖到旁边的 `Applications`（应用程序）文件夹，
@@ -140,9 +148,12 @@ App 查找 CLI 的顺序：
 mouse-keeper start                 # 默认：空闲 3 分钟，移动 1pt
 mouse-keeper start --idle 5m       # 自定义空闲阈值：180 / 30s / 5m / 1h
 mouse-keeper start --distance 2    # 自定义移动幅度（默认 1pt，最小 1pt）
+mouse-keeper start --quiet 23:00-07:00  # 每天 23:00 到次日 07:00 不 nudge
 mouse-keeper config                # 查看已保存设置
 mouse-keeper config --json         # 机器可读设置
 mouse-keeper config set --idle 5m  # 修改设置；运行中会立即重启生效
+mouse-keeper config set --quiet 11:30-13:30
+mouse-keeper config set --quiet off     # 关闭静默时段
 mouse-keeper status                # 查看运行状态
 mouse-keeper status --json         # 机器可读输出
 mouse-keeper restart --idle 3m     # 以新配置重启
@@ -150,6 +161,10 @@ mouse-keeper stop                  # 停止 daemon
 mouse-keeper uninstall             # 停止并卸载（交互确认）
 mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 ```
+
+`--quiet` 接受 `23:00-07:00`、`23:00–07:00`、`2300-0700` 等写法；
+开始时间晚于结束时间表示跨夜，开始和结束相同会被拒绝。
+静默时段只影响 nudge，daemon 会继续运行并向菜单栏报告状态。
 
 `start` 之后 daemon 会脱离终端运行，关闭终端或退出当前 shell 都不会影响它；
 需要显式执行 `mouse-keeper stop`。它不会开机自启，每次登录后需要 start 一次
@@ -170,6 +185,8 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 | 启动 / 停止 | `mouse-keeper start` / `mouse-keeper stop` |
 | 设置空闲时间 | `mouse-keeper config set --idle 5m` |
 | 设置移动幅度 | `mouse-keeper config set --distance 1` |
+| 设置静默时段 | `mouse-keeper config set --quiet 23:00-07:00` |
+| 关闭静默时段 | `mouse-keeper config set --quiet off` |
 | 申请辅助功能权限 | App 自身的 `AXIsProcessTrustedWithOptions` |
 | 补发活动事件 | App 自身的 `CGEvent(.mouseMoved)`（daemon 未授权时） |
 | 重置 App 授权 | `tccutil reset Accessibility <bundle-id>` |
@@ -181,9 +198,15 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 {
   "schemaVersion": 1,
   "running": true,
-  "config": { "idleThreshold": 180, "distance": 1 },
+  "config": {
+    "idleThreshold": 180,
+    "distance": 1,
+    "quietHours": { "start": "23:00", "end": "07:00" }
+  },
   "idleThreshold": 180,
   "distance": 1,
+  "quietHours": { "start": "23:00", "end": "07:00" },
+  "quietActive": false,
   "idleSeconds": 42.5,
   "lastNudgeAt": "2026-11-27T01:14:22Z",
   "nudgeCount": 2,
@@ -195,6 +218,8 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 ```
 
 - `config` 永远存在，来自 `config.json`，即使 daemon 停止也可用于菜单勾选。
+- `quietHours` / `config.quietHours` 为 `null` 或省略表示关闭；`quietActive`
+  只在 daemon 运行时出现，`quietEndsAt` 只在静默窗口内出现。
 - `running` 决定显示启动还是停止。
 - `accessibilityTrusted` 是当前 `status` CLI 进程的实时检查结果；
   `daemonAccessibilityTrusted` 是运行中 daemon 自己记录的权限状态。
@@ -288,6 +313,18 @@ mouse-keeper doctor     # 当前命令进程的权限状态
   - 用 warp 把光标移动 1pt，60ms 后 warp 回原位；
   - 如果已获得辅助功能权限，同时发送真实的 `mouseMoved` 事件，让系统空闲计时器也重置。
   - 到达屏幕边缘时会自动换方向；用户中途动鼠标则不会强行复位。
+- 静默时段使用本地墙钟判断（`HH:mm`，半开区间 `[start, end)`）：
+  - 窗口内每个轮询周期都重置空闲计时，不执行 nudge，state 里写入
+    `note: "quiet hours"`；
+  - 窗口结束时再重置一次，所以第一次 nudge 在窗口结束后一个完整阈值；
+  - 跨夜窗口用 `start > end` 表示，例如 23:00–07:00。
+- 屏幕锁定或主屏休眠时暂停 nudge 并持续重置计时器，避免合成事件唤醒屏幕；
+  恢复后从一个完整阈值重新开始。
+- 系统休眠时进程被挂起，不会 nudge；唤醒后通过墙钟与系统 uptime 的差值识别
+  休眠间隔并重置计时器。若休眠期间静默时段结束，也按窗口结束处理。
+- 使用 Orca 等“保持唤醒”工具时，只要系统没有真正休眠，daemon 就继续正常工作；
+  如果这类工具只阻止系统睡眠而屏幕仍会休眠，mouse-keeper 会在屏幕休眠期间暂停，
+  屏幕唤醒后重新计时。
 - 用 `flock` 锁文件保证同一时间只有一个 daemon；pid 文件用于停止时精确定位进程。
 - 收到 SIGTERM/SIGINT 时清理 pid/state 文件后退出。
 - 菜单栏 App 使用 `NSStatusItem`、`.accessory` 激活策略和 `LSUIElement`，
@@ -297,7 +334,7 @@ mouse-keeper doctor     # 当前命令进程的权限状态
 
 ```
 ~/Library/Application Support/mouse-keeper/
-├── config.json         # 持久化设置（idleThreshold / distance）
+├── config.json         # 持久化设置（idleThreshold / distance / quietHours）
 ├── daemon.json         # pid、可执行文件路径、启动参数
 ├── state.json          # 最近活动、nudge 次数、权限状态
 ├── daemon.lock         # flock 单实例锁
@@ -361,10 +398,10 @@ macOS 不会允许程序自动撤销「辅助功能」授权，需要手动到
 
 ```sh
 make build     # swift build -c release（CLI + 菜单栏 App）
-make test      # 构建并运行 CLI 端到端 smoke test
+make test      # 构建并运行 smoke test + 静默时段边界/输入掩码测试
 make app       # 生成 dist/Mouse Keeper.app（开发用，内嵌指向 .build CLI 的软链接）
 make run-app   # make app 后打开 dist/Mouse Keeper.app
-make dmg       # 生成自包含的 dist/mouse-keeper-0.1.2.dmg
+make dmg       # 生成自包含的 dist/mouse-keeper-0.2.0.dmg
 ```
 
 图标是脚本绘制的，可随时重新生成：
@@ -390,5 +427,7 @@ scripts/build-dmg.sh        # 生成可拖拽安装的自包含 DMG
 scripts/make-icon.sh        # 由 make-icon.swift 生成 .icns
 install.sh                  # 安装 / 申请权限 / 安装 App / 卸载
 tests/smoke.sh              # CLI 的 start → nudge → stop 端到端测试
+tests/quiet-hours.swift     # 静默时段边界（跨夜、结束时刻、解析）测试
+tests/quiet-time-input.swift # 菜单栏 HH:mm 输入掩码测试
 tests/cursor-position.swift # smoke test 用的光标位置采样器
 ```

@@ -10,6 +10,7 @@ public struct DaemonRecord: Codable, Sendable, Equatable {
     public var idleThreshold: TimeInterval
     public var distance: Double
     public var pollInterval: TimeInterval
+    public var quietHours: QuietHours?
 
     public init(
         pid: Int32,
@@ -17,7 +18,8 @@ public struct DaemonRecord: Codable, Sendable, Equatable {
         startedAt: Date,
         idleThreshold: TimeInterval,
         distance: Double,
-        pollInterval: TimeInterval
+        pollInterval: TimeInterval,
+        quietHours: QuietHours? = nil
     ) {
         self.pid = pid
         self.executable = executable
@@ -25,6 +27,7 @@ public struct DaemonRecord: Codable, Sendable, Equatable {
         self.idleThreshold = idleThreshold
         self.distance = distance
         self.pollInterval = pollInterval
+        self.quietHours = quietHours
     }
 }
 
@@ -59,6 +62,9 @@ public struct RuntimeState: Codable, Sendable, Equatable {
     public var accessibilityTrusted: Bool
     /// Why a due nudge was skipped, e.g. "screen locked".
     public var note: String?
+    public var quietHours: QuietHours?
+    public var quietActive: Bool?
+    public var quietEndsAt: Date?
 
     public init(
         pid: Int32,
@@ -70,7 +76,10 @@ public struct RuntimeState: Codable, Sendable, Equatable {
         lastNudgeAt: Date?,
         nudgeCount: Int,
         accessibilityTrusted: Bool,
-        note: String?
+        note: String?,
+        quietHours: QuietHours? = nil,
+        quietActive: Bool? = nil,
+        quietEndsAt: Date? = nil
     ) {
         self.pid = pid
         self.startedAt = startedAt
@@ -82,6 +91,9 @@ public struct RuntimeState: Codable, Sendable, Equatable {
         self.nudgeCount = nudgeCount
         self.accessibilityTrusted = accessibilityTrusted
         self.note = note
+        self.quietHours = quietHours
+        self.quietActive = quietActive
+        self.quietEndsAt = quietEndsAt
     }
 }
 

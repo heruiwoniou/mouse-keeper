@@ -41,6 +41,13 @@ public struct IdleTracker: Sendable {
     /// mistaken for user activity, but it does schedule the next nudge one
     /// threshold from now, so an idle machine is nudged every `threshold`.
     public mutating func didNudge(position: CGPoint, now: TimeInterval) {
+        reset(position: position, now: now)
+    }
+
+    /// Restarts the idle interval without a nudge. Used when the daemon is
+    /// paused (lock screen, display sleep, quiet hours) and when the machine
+    /// wakes up, so a pause never causes an immediate nudge on resume.
+    public mutating func reset(position: CGPoint, now: TimeInterval) {
         lastPosition = position
         lastActivity = now
     }

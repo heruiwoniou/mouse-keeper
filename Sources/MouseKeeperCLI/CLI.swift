@@ -3,7 +3,7 @@ import Foundation
 import MouseKeeperCore
 
 public enum CLI {
-    public static let version = "0.1.2"
+    public static let version = "0.2.0"
     private static let binaryName = "mouse-keeper"
 
     public static func run(arguments: [String]) -> Int32 {
@@ -63,8 +63,8 @@ public enum CLI {
         if isDaemonRunning() {
             if options.didOverride {
                 print("mouse-keeper is already running; apply changes with:")
-                print("  mouse-keeper config set --idle <duration> [--distance <points>]")
-                print("  mouse-keeper restart [--idle <duration>] [--distance <points>]")
+                print("  mouse-keeper config set --idle <duration> [--distance <points>] [--quiet <start-end>]")
+                print("  mouse-keeper restart [--idle <duration>] [--distance <points>] [--quiet <start-end>]")
             } else if let record = PidFile.read() {
                 print("mouse-keeper is already running (pid \(record.pid))")
             } else {
@@ -91,6 +91,9 @@ public enum CLI {
             "run",
             "--idle", formatNumber(config.idleThreshold),
             "--distance", formatNumber(config.distance),
+            // Pass "off" explicitly: the daemon otherwise loads the previous
+            // config.json, which would defeat `start --quiet off`.
+            "--quiet", config.quietHours?.text ?? "off",
         ]
 
         let pid: pid_t
@@ -130,6 +133,10 @@ public enum CLI {
         print("mouse-keeper started (pid \(record.pid))")
         print("  idle threshold: \(humanDuration(record.idleThreshold))")
         print("  nudge distance: \(formatNumber(record.distance)) pt")
+        if let quietHours = record.quietHours {
+            print("  quiet hours: \(quietHours.displayText)"
+                + (quietHours.isOvernight ? " (overnight)" : ""))
+        }
         print("  log: \(AppPaths.logFile.path)")
 
         let daemonTrusted = RuntimeStateFile.read()?.accessibilityTrusted
@@ -388,7 +395,8 @@ public enum CLI {
         if json {
             let stored = StoredConfig(
                 idleThreshold: config.idleThreshold,
-                distance: config.distance
+                distance: config.distance,
+                quietHours: config.quietHours
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -402,6 +410,12 @@ public enum CLI {
 
         print("idle threshold: \(humanDuration(config.idleThreshold))")
         print("nudge distance: \(formatNumber(config.distance)) pt")
+        if let quietHours = config.quietHours {
+            print("quiet hours: \(quietHours.displayText)"
+                + (quietHours.isOvernight ? " (overnight)" : ""))
+        } else {
+            print("quiet hours: off")
+        }
         print("config file: \(AppPaths.configFile.path)")
         return 0
     }
@@ -420,7 +434,7 @@ public enum CLI {
             return 0
         }
         guard options.didOverride else {
-            fail("config set requires --idle and/or --distance")
+            fail("config set requires --idle, --distance, and/or --quiet")
             return 2
         }
 
@@ -433,7 +447,8 @@ public enum CLI {
 
         print(
             "settings saved: idle \(humanDuration(options.config.idleThreshold)), "
-                + "distance \(formatNumber(options.config.distance)) pt"
+                + "distance \(formatNumber(options.config.distance)) pt, "
+                + "quiet \(options.config.quietHours?.displayText ?? "off")"
         )
         print("  file: \(AppPaths.configFile.path)")
 
@@ -465,9 +480,29 @@ public enum CLI {
         // daemon is stopped. Fall back to the running record for installs that
         // predate config.json.
         let configured = ConfigStore.load()
-            ?? record.map { DaemonConfig(idleThreshold: $0.idleThreshold, distance: $0.distance) }
-            ?? state.map { DaemonConfig(idleThreshold: $0.idleThreshold, distance: $0.distance) }
+            ?? record.map {
+                DaemonConfig(
+                    idleThreshold: $0.idleThreshold,
+                    distance: $0.distance,
+                    quietHours: $0.quietHours
+                )
+            }
+            ?? state.map {
+                DaemonConfig(
+                    idleThreshold: $0.idleThreshold,
+                    distance: $0.distance,
+                    quietHours: $0.quietHours
+                )
+            }
             ?? DaemonConfig()
+
+        let now = Date()
+        let quietActive = running
+            ? (configured.quietHours?.isActive(at: now) ?? false)
+            : nil
+        let quietEndsAt = quietActive == true
+            ? configured.quietHours?.endDate(after: now)
+            : nil
 
         let idleSeconds: Double?
         if running, let lastActivity = state?.lastActivityAt {
@@ -499,8 +534,12 @@ public enum CLI {
             distance: running ? (record?.distance ?? state?.distance) : nil,
             config: ConfigSnapshot(
                 idleThreshold: configured.idleThreshold,
-                distance: configured.distance
+                distance: configured.distance,
+                quietHours: configured.quietHours
             ),
+            quietHours: configured.quietHours,
+            quietActive: quietActive,
+            quietEndsAt: quietEndsAt,
             idleSeconds: idleSeconds,
             lastActivityAt: running ? state?.lastActivityAt : nil,
             lastNudgeAt: running ? state?.lastNudgeAt : nil,
@@ -538,6 +577,15 @@ public enum CLI {
             if let distance = report.distance {
                 print("  nudge distance: \(formatNumber(distance)) pt")
             }
+            if let quietHours = report.quietHours {
+                print("  quiet hours: \(quietHours.displayText)"
+                    + (quietHours.isOvernight ? " (overnight)" : ""))
+                if report.quietActive == true {
+                    print("  quiet: active until \(quietHours.end.text)")
+                }
+            } else {
+                print("  quiet hours: off")
+            }
             if let lastActivity = report.lastActivityAt {
                 print("  last activity: \(humanAgo(lastActivity))")
             }
@@ -568,6 +616,7 @@ public enum CLI {
         print("mouse-keeper is not running")
         print("  configured idle threshold: \(humanDuration(report.config.idleThreshold))")
         print("  configured nudge distance: \(formatNumber(report.config.distance)) pt")
+        print("  configured quiet hours: \(report.config.quietHours?.displayText ?? "off")")
         print("  config file: \(AppPaths.configFile.path)")
         return 3
     }
@@ -622,7 +671,8 @@ public enum CLI {
         print("  log: \(AppPaths.logFile.path)")
         print(
             "  config: idle \(humanDuration(config.idleThreshold)), "
-                + "distance \(formatNumber(config.distance)) pt"
+                + "distance \(formatNumber(config.distance)) pt, "
+                + "quiet \(config.quietHours?.displayText ?? "off")"
         )
         print("  config file: \(AppPaths.configFile.path)")
         if let record, running {
@@ -641,6 +691,7 @@ public enum CLI {
             )
         }
         print("  screen locked: \(Mouse.screenLocked() ? "yes" : "no")")
+        print("  display asleep: \(Mouse.displayAsleep() ? "yes" : "no")")
         return 0
     }
 
@@ -691,6 +742,14 @@ public enum CLI {
                     throw OptionError.message("--distance requires a value in points (e.g. 1)")
                 }
                 try applyDistance(arguments[index], to: &options)
+            case "--quiet":
+                index += 1
+                guard index < arguments.count else {
+                    throw OptionError.message(
+                        "--quiet requires a value like 23:00-07:00 or off"
+                    )
+                }
+                try applyQuiet(arguments[index], to: &options)
             case "-h", "--help":
                 options.showHelp = true
             default:
@@ -699,6 +758,11 @@ public enum CLI {
                 } else if argument.hasPrefix("--distance=") {
                     try applyDistance(
                         String(argument.dropFirst("--distance=".count)),
+                        to: &options
+                    )
+                } else if argument.hasPrefix("--quiet=") {
+                    try applyQuiet(
+                        String(argument.dropFirst("--quiet=".count)),
                         to: &options
                     )
                 } else {
@@ -721,7 +785,8 @@ public enum CLI {
         }
         options.config = DaemonConfig(
             idleThreshold: seconds,
-            distance: options.config.distance
+            distance: options.config.distance,
+            quietHours: options.config.quietHours
         )
         options.didOverride = true
     }
@@ -734,7 +799,23 @@ public enum CLI {
         }
         options.config = DaemonConfig(
             idleThreshold: options.config.idleThreshold,
-            distance: distance
+            distance: distance,
+            quietHours: options.config.quietHours
+        )
+        options.didOverride = true
+    }
+
+    private static func applyQuiet(_ raw: String, to options: inout ParsedOptions) throws {
+        let quietHours: QuietHours?
+        do {
+            quietHours = try QuietHours.parse(raw)
+        } catch {
+            throw OptionError.message(String(describing: error))
+        }
+        options.config = DaemonConfig(
+            idleThreshold: options.config.idleThreshold,
+            distance: options.config.distance,
+            quietHours: quietHours
         )
         options.didOverride = true
     }
@@ -744,6 +825,7 @@ public enum CLI {
     private struct ConfigSnapshot: Codable {
         var idleThreshold: TimeInterval
         var distance: Double
+        var quietHours: QuietHours?
     }
 
     private struct StatusReport: Codable {
@@ -756,6 +838,9 @@ public enum CLI {
         var idleThreshold: TimeInterval?
         var distance: Double?
         var config: ConfigSnapshot
+        var quietHours: QuietHours?
+        var quietActive: Bool?
+        var quietEndsAt: Date?
         var idleSeconds: Double?
         var lastActivityAt: Date?
         var lastNudgeAt: Date?
@@ -772,16 +857,16 @@ public enum CLI {
         mouse-keeper \(version) — nudge the cursor when the mouse has been idle
 
         Usage:
-          mouse-keeper start [--idle <duration>] [--distance <points>]
+          mouse-keeper start [--idle <duration>] [--distance <points>] [--quiet <start-end>]
           mouse-keeper stop
-          mouse-keeper restart [--idle <duration>] [--distance <points>]
+          mouse-keeper restart [--idle <duration>] [--distance <points>] [--quiet <start-end>]
           mouse-keeper config [--json]
-          mouse-keeper config set --idle <duration> [--distance <points>]
+          mouse-keeper config set --idle <duration> [--distance <points>] [--quiet <start-end>]
           mouse-keeper status [--json]
           mouse-keeper uninstall [--yes] [--keep-state]
           mouse-keeper permission
           mouse-keeper doctor
-          mouse-keeper run [--idle <duration>] [--distance <points>]
+          mouse-keeper run [--idle <duration>] [--distance <points>] [--quiet <start-end>]
           mouse-keeper version
 
         Commands:
@@ -799,6 +884,9 @@ public enum CLI {
           --idle <duration>     Idle time before nudging. Default: 3m.
                                 Accepts 180, 30s, 3m, 1h.
           --distance <points>   Nudge distance. Default: 1 (smallest useful).
+          --quiet <start-end>   Daily window with no nudges, e.g. 23:00-07:00.
+                                A start later than the end crosses midnight.
+                                Use `--quiet off` to disable it.
 
         Settings passed to start/restart/config set are saved to config.json.
         """
@@ -813,7 +901,7 @@ public enum CLI {
         let text = """
         Usage:
           mouse-keeper config [--json]
-          mouse-keeper config set --idle <duration> [--distance <points>]
+          mouse-keeper config set --idle <duration> [--distance <points>] [--quiet <start-end>]
 
         `config set` saves the values to config.json and, if the daemon is
         running, restarts it immediately so the change takes effect.
@@ -823,6 +911,8 @@ public enum CLI {
           mouse-keeper config --json                 # machine-readable
           mouse-keeper config set --idle 5m          # keep the distance
           mouse-keeper config set --idle 3m --distance 1
+          mouse-keeper config set --quiet 23:00-07:00
+          mouse-keeper config set --quiet off
         """
         if toStandardError {
             FileHandle.standardError.write(Data((text + "\n").utf8))

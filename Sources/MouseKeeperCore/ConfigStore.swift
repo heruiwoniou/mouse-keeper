@@ -6,10 +6,16 @@ import Foundation
 public struct StoredConfig: Codable, Sendable, Equatable {
     public var idleThreshold: TimeInterval
     public var distance: Double
+    public var quietHours: QuietHours?
 
-    public init(idleThreshold: TimeInterval, distance: Double) {
+    public init(
+        idleThreshold: TimeInterval,
+        distance: Double,
+        quietHours: QuietHours? = nil
+    ) {
         self.idleThreshold = idleThreshold
         self.distance = distance
+        self.quietHours = quietHours
     }
 }
 
@@ -23,7 +29,8 @@ public enum ConfigStore {
         }
         let config = DaemonConfig(
             idleThreshold: stored.idleThreshold,
-            distance: stored.distance
+            distance: stored.distance,
+            quietHours: stored.quietHours
         )
         return config.isValid ? config : nil
     }
@@ -31,7 +38,8 @@ public enum ConfigStore {
     public static func save(_ config: DaemonConfig) throws {
         let stored = StoredConfig(
             idleThreshold: config.idleThreshold,
-            distance: config.distance
+            distance: config.distance,
+            quietHours: config.quietHours
         )
         let data = try JSONCoding.encoder.encode(stored)
         try AtomicFile.write(data, to: AppPaths.configFile)
