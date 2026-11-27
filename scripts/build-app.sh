@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="mouse-keeper"
+APP_NAME="Mouse Keeper"
 OUT_DIR="$ROOT/dist"
 CLI_PATH=""
 EMBED_CLI=0

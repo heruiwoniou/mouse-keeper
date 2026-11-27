@@ -12,7 +12,7 @@ usage() {
     cat <<EOF
 usage: build-dmg.sh [--output <file>]
 
-Builds a self-contained mouse-keeper.app (with the CLI embedded in
+Builds a self-contained Mouse Keeper.app (with the CLI embedded in
 Contents/Resources) and packages it into a compressed DMG together with an
 Applications shortcut. Open the DMG and drag the app onto Applications.
 
@@ -66,7 +66,7 @@ STAGING="$(mktemp -d "${TMPDIR:-/tmp}/mouse-keeper-dmg.XXXXXX")"
 echo "==> building self-contained app"
 "$ROOT/scripts/build-app.sh" --embed-cli --output "$STAGING" >/dev/null
 
-APP="$STAGING/mouse-keeper.app"
+APP="$STAGING/Mouse Keeper.app"
 [ -x "$APP/Contents/Resources/mouse-keeper" ] || {
     echo "error: embedded CLI missing from $APP" >&2
     exit 1
@@ -86,15 +86,15 @@ cat >"$STAGING/安装说明.txt" <<EOF
 mouse-keeper $VERSION
 
 安装
-  1. 将 mouse-keeper.app 拖到 Applications（应用程序）文件夹。
-  2. 从 Applications 中打开 mouse-keeper.app。
+  1. 将 Mouse Keeper.app 拖到 Applications（应用程序）文件夹。
+  2. 从 Applications 中打开 Mouse Keeper.app。
   3. 首次打开如果被 macOS 拦截，右键点击 App，选择“打开”。
 
 使用
   - App 只显示在菜单栏，没有主窗口，也没有 Dock 图标。
   - 点击菜单栏图标可启动/停止 daemon、调整空闲时间和移动幅度。
   - 如需重置系统空闲计时器，请在菜单里点击
-    “辅助功能：未授权，点击申请…”，给 mouse-keeper.app 授权即可；
+    “辅助功能：未授权，点击申请…”，给 Mouse Keeper.app 授权即可；
     App 会在每次 nudge 后代发活动事件。
   - 如果列表里已勾选但仍显示未授权，点“重置授权并重新申请…”。
   - 退出 App 不会自动停止 daemon；请先在菜单里点“停止”。
@@ -102,7 +102,7 @@ mouse-keeper $VERSION
 卸载
   1. 在菜单栏菜单里点“停止”。
   2. 点“退出 mouse-keeper”。
-  3. 将 Applications 中的 mouse-keeper.app 拖到废纸篓。
+  3. 将 Applications 中的 Mouse Keeper.app 拖到废纸篓。
   4. 可选：删除 ~/Library/Application Support/mouse-keeper
      以清除配置、状态和日志。
 
@@ -114,7 +114,7 @@ rm -f "$OUT"
 
 echo "==> creating DMG"
 hdiutil create \
-    -volname "mouse-keeper $VERSION" \
+    -volname "Mouse Keeper $VERSION" \
     -srcfolder "$STAGING" \
     -ov \
     -format UDZO \

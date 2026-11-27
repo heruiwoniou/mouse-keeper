@@ -6,7 +6,10 @@ macOS 上的“鼠标保活”小工具。启动后运行一个后台 daemon：�
 项目包含两层，彼此低耦合：
 
 - **CLI / daemon**：`mouse-keeper`，负责全部实际功能，可脱离 App 独立使用。
-- **菜单栏 App**：`mouse-keeper.app`，只调用 CLI，负责启动/停止、调参和展示状态。
+- **菜单栏 App**：`Mouse Keeper.app`，只调用 CLI，负责启动/停止、调参和展示状态。
+
+项目名和命令名仍然是 `mouse-keeper`；安装后的 App 显示名是 **Mouse Keeper**，
+Finder 中的文件名是 `Mouse Keeper.app`。
 
 ## 功能
 
@@ -43,13 +46,13 @@ macOS 上的“鼠标保活”小工具。启动后运行一个后台 daemon：�
 2. 安装 CLI 到 `~/.local/bin/mouse-keeper`
 3. 记录安装路径（供 `uninstall` 使用）
 4. **自动发起 macOS 辅助功能权限申请**（`--no-permission` 可跳过）
-5. 构建并安装菜单栏 App 到 `~/Applications/mouse-keeper.app`
+5. 构建并安装菜单栏 App 到 `~/Applications/Mouse Keeper.app`
 6. 记录 App 路径（卸载时一并清理）
 
 安装完成后可以直接打开 App：
 
 ```sh
-open ~/Applications/mouse-keeper.app
+open "$HOME/Applications/Mouse Keeper.app"
 ```
 
 可用选项：
@@ -77,10 +80,10 @@ APP_DIR=/Applications ./install.sh  # App 安装到 /Applications
 make dmg
 # 或
 ./scripts/build-dmg.sh
-# 生成 dist/mouse-keeper-0.1.1.dmg
+# 生成 dist/mouse-keeper-0.1.2.dmg
 ```
 
-打开 DMG 后，把 `mouse-keeper.app` 拖到旁边的 `Applications`（应用程序）文件夹，
+打开 DMG 后，把 `Mouse Keeper.app` 拖到旁边的 `Applications`（应用程序）文件夹，
 然后从 Applications 打开即可。DMG 里的 App 是**自包含**的：命令行工具已经内嵌在
 `Contents/Resources/mouse-keeper`，不需要另外运行 `install.sh`，也不需要把 CLI
 放进 `PATH`。
@@ -90,12 +93,12 @@ make dmg
   或执行：
 
   ```sh
-  xattr -dr com.apple.quarantine /Applications/mouse-keeper.app
+  xattr -dr com.apple.quarantine "/Applications/Mouse Keeper.app"
   ```
 
 - 本安装包没有做 Apple 公证（notarization），只使用本地 ad-hoc 签名。
 - 更新时先停止 daemon 并退出旧 App，再把新 App 拖入 Applications 覆盖。
-- 卸载：菜单里点“停止” → “退出 mouse-keeper”，然后把 App 拖到废纸篓；
+- 卸载：菜单里点“停止” → “退出 Mouse Keeper”，然后把 App 拖到废纸篓；
   需要的话再删除 `~/Library/Application Support/mouse-keeper`。
 - `install.sh` 安装的 App 与 DMG 里的 App 使用同一个 bundle id，二者选一种即可。
 
@@ -107,7 +110,7 @@ make dmg
 ## 菜单栏 App
 
 ```sh
-open ~/Applications/mouse-keeper.app
+open "$HOME/Applications/Mouse Keeper.app"
 ```
 
 - 启动后只出现菜单栏图标，不会打开窗口，也不会在 Dock 中显示。
@@ -123,7 +126,7 @@ App 查找 CLI 的顺序：
 
 1. `MOUSE_KEEPER_BIN` 环境变量；
 2. App 内保存的“选择 mouse-keeper 命令…”路径；
-3. `mouse-keeper.app/Contents/Resources/mouse-keeper`
+3. `Mouse Keeper.app/Contents/Resources/mouse-keeper`
    （`install.sh` 创建的是软链接；DMG 里是自包含的真实副本）；
 4. `~/.local/bin/mouse-keeper`；
 5. `/usr/local/bin/mouse-keeper`；
@@ -217,7 +220,7 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
   `~/.local/bin/mouse-keeper` 加进辅助功能列表；然后执行
   `mouse-keeper restart` 让 daemon 重新检查权限。
 - **用菜单栏 App**：在 App 菜单里点击“辅助功能：未授权，点击申请…”，
-  给 **mouse-keeper.app** 授权即可。App 获得授权后，会在每次 nudge 后自己
+  给 **Mouse Keeper.app** 授权即可。App 获得授权后，会在每次 nudge 后自己
   补发一个零位移 `mouseMoved` 事件来重置系统空闲计时器；这不需要 daemon
   自己也有权限，也不需要重启 daemon。菜单会显示
   “辅助功能：已授权（App 代发活动事件）”。
@@ -233,7 +236,8 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 
 1. 点击菜单里的“辅助功能：未授权，点击申请…”；
 2. 如果系统没有弹窗，点击“打开辅助功能设置…”；
-3. 在列表中找到 **mouse-keeper** 并为它打开开关；
+3. 在列表中找到 **Mouse Keeper**（App）或 **mouse-keeper**（CLI）
+   并为它打开开关；
 4. 重新打开 App 或点击“重新加载状态”。
 
 未授权时工具仍会移动光标（通过 `CGWarpMouseCursorPosition`），只是系统 HID
@@ -255,7 +259,7 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
    `~/.local/bin/mouse-keeper` 并回车，然后打开；或在 Finder 中按
    `Cmd+Shift+.` 显示隐藏文件，进入 `~/.local/bin` 把 `mouse-keeper` 拖进列表。
 4. 菜单栏 App 同理：在 `~/Applications`（`install.sh`）或 `/Applications`（DMG）
-   中选择 `mouse-keeper.app` 加入列表。App 授权后会在 nudge 后代发活动事件，
+   中选择 `Mouse Keeper.app` 加入列表。App 授权后会在 nudge 后代发活动事件，
    daemon 自身不需要再单独授权。
 5. 完全退出终端（`Cmd+Q`）再重新打开，让终端权限生效。
 6. 如果只用 CLI，重启 daemon 并确认：
@@ -269,7 +273,7 @@ mouse-keeper doctor     # 当前命令进程的权限状态
 说明：
 
 - 从终端启动的 daemon 通常继承终端 App 的授权，**授权终端即可**，最省事。
-- 通过菜单栏 App 启动时，建议给 `mouse-keeper.app` 授权，最省事。
+- 通过菜单栏 App 启动时，建议给 `Mouse Keeper.app` 授权，最省事。
 - 通过 launchd、SSH 等方式启动时，建议直接给 `mouse-keeper` 二进制授权。
 - 菜单栏 App 与 daemon 权限是分开的：App 已授权时，`status` 里的
   `daemonAccessibilityTrusted` 仍可能是 `false`，但 App 会代发活动事件。
@@ -301,7 +305,7 @@ mouse-keeper doctor     # 当前命令进程的权限状态
 ├── installed-binary    # install.sh 记录的 CLI 路径
 └── installed-app       # install.sh 记录的菜单栏 App 路径
 
-~/Applications/mouse-keeper.app/
+~/Applications/Mouse Keeper.app/
 ├── Contents/Info.plist
 ├── Contents/MacOS/mouse-keeper-bar
 └── Contents/Resources/
@@ -329,7 +333,7 @@ make uninstall
 非交互环境（stdin 不是终端）必须加 `--yes`，否则会拒绝执行。
 
 如果是通过 DMG 拖拽安装的 App，不经过 `install.sh` 的安装清单：先在菜单里点
-“停止”，再点“退出 mouse-keeper”，然后把 `/Applications/mouse-keeper.app`
+“停止”，再点“退出 Mouse Keeper”，然后把 `/Applications/Mouse Keeper.app`
 拖到废纸篓即可。需要彻底清理时再删除状态目录：
 
 ```sh
@@ -351,16 +355,16 @@ mouse-keeper uninstall --yes --keep-state
 ```
 
 macOS 不会允许程序自动撤销「辅助功能」授权，需要手动到
-**系统设置 → 隐私与安全性 → 辅助功能** 中移除 `mouse-keeper` / `mouse-keeper.app`。
+**系统设置 → 隐私与安全性 → 辅助功能** 中移除 `mouse-keeper` / `Mouse Keeper.app`。
 
 ## 开发
 
 ```sh
 make build     # swift build -c release（CLI + 菜单栏 App）
 make test      # 构建并运行 CLI 端到端 smoke test
-make app       # 生成 dist/mouse-keeper.app（开发用，内嵌指向 .build CLI 的软链接）
-make run-app   # make app 后打开 dist/mouse-keeper.app
-make dmg       # 生成自包含的 dist/mouse-keeper-0.1.1.dmg
+make app       # 生成 dist/Mouse Keeper.app（开发用，内嵌指向 .build CLI 的软链接）
+make run-app   # make app 后打开 dist/Mouse Keeper.app
+make dmg       # 生成自包含的 dist/mouse-keeper-0.1.2.dmg
 ```
 
 图标是脚本绘制的，可随时重新生成：

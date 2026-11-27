@@ -11,7 +11,8 @@ INSTALLED="$BIN_DIR/$BINARY"
 STATE_DIR="$HOME/Library/Application Support/mouse-keeper"
 MANIFEST="$STATE_DIR/installed-binary"
 APP_DIR="${APP_DIR:-$HOME/Applications}"
-APP_BUNDLE="$APP_DIR/mouse-keeper.app"
+APP_BUNDLE="$APP_DIR/Mouse Keeper.app"
+LEGACY_APP_BUNDLE="$APP_DIR/mouse-keeper.app"
 APP_MANIFEST="$STATE_DIR/installed-app"
 
 UNINSTALL=0
@@ -27,7 +28,7 @@ Usage: ./install.sh [options]
 
 Build mouse-keeper and install it to \$PREFIX/bin (default: ~/.local/bin),
 then request macOS Accessibility permission and install the menu bar app to
-\$APP_DIR/mouse-keeper.app (default: ~/Applications).
+\$APP_DIR/Mouse Keeper.app (default: ~/Applications).
 
 Options:
   --uninstall       Stop the daemon and remove the CLI, menu bar app and state
@@ -118,7 +119,8 @@ case "$APP_DIR" in
     /*) ;;
     *) APP_DIR="$PWD/$APP_DIR" ;;
 esac
-APP_BUNDLE="$APP_DIR/mouse-keeper.app"
+APP_BUNDLE="$APP_DIR/Mouse Keeper.app"
+LEGACY_APP_BUNDLE="$APP_DIR/mouse-keeper.app"
 
 if [ "$UNINSTALL" -eq 1 ]; then
     candidates=()
@@ -167,6 +169,9 @@ if [ "$UNINSTALL" -eq 1 ]; then
     remove_app_at "$APP_BUNDLE"
     if [ -n "$recorded_app" ] && [ "$recorded_app" != "$APP_BUNDLE" ]; then
         remove_app_at "$recorded_app"
+    fi
+    if [ "$LEGACY_APP_BUNDLE" != "$APP_BUNDLE" ]; then
+        remove_app_at "$LEGACY_APP_BUNDLE"
     fi
     rm -f "$APP_MANIFEST"
 
@@ -226,17 +231,35 @@ if [ "$APP_ENABLED" -eq 1 ]; then
     TMP_DIR="$(mktemp -d)"
     "$ROOT/scripts/build-app.sh" --cli "$INSTALLED" --output "$TMP_DIR"
 
-    was_app_running=0
-    if pgrep -f "$APP_BUNDLE/Contents/MacOS/mouse-keeper-bar" \
-        >/dev/null 2>&1
-    then
-        was_app_running=1
+    recorded_app=""
+    if [ -f "$APP_MANIFEST" ]; then
+        recorded_app="$(head -n 1 "$APP_MANIFEST" | tr -d '\r')"
     fi
-    stop_app_at "$APP_BUNDLE"
+
+    was_app_running=0
+    for candidate in \
+        "$APP_BUNDLE" \
+        "$LEGACY_APP_BUNDLE" \
+        ${recorded_app:+"$recorded_app"}
+    do
+        [ -n "$candidate" ] || continue
+        if pgrep -f "$candidate/Contents/MacOS/mouse-keeper-bar" \
+            >/dev/null 2>&1
+        then
+            was_app_running=1
+        fi
+        stop_app_at "$candidate"
+    done
 
     mkdir -p "$APP_DIR"
-    rm -rf "$APP_BUNDLE"
-    ditto "$TMP_DIR/mouse-keeper.app" "$APP_BUNDLE"
+    rm -rf "$APP_BUNDLE" "$LEGACY_APP_BUNDLE"
+    if [ -n "$recorded_app" ] \
+        && [ "$recorded_app" != "$APP_BUNDLE" ] \
+        && [ "$recorded_app" != "$LEGACY_APP_BUNDLE" ]
+    then
+        rm -rf "$recorded_app"
+    fi
+    ditto "$TMP_DIR/Mouse Keeper.app" "$APP_BUNDLE"
     printf '%s\n' "$APP_BUNDLE" >"$APP_MANIFEST"
     echo "==> installed menu bar app to $APP_BUNDLE"
 

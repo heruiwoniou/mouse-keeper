@@ -3,7 +3,7 @@ import Foundation
 import MouseKeeperCore
 
 public enum CLI {
-    public static let version = "0.1.1"
+    public static let version = "0.1.2"
     private static let binaryName = "mouse-keeper"
 
     public static func run(arguments: [String]) -> Int32 {
@@ -325,7 +325,8 @@ public enum CLI {
         let appURL = URL(fileURLWithPath: appPath)
 
         guard appURL.pathExtension == "app",
-              appURL.lastPathComponent == "mouse-keeper.app"
+              ["Mouse Keeper.app", "mouse-keeper.app"]
+                  .contains(appURL.lastPathComponent)
         else {
             try? FileManager.default.removeItem(at: AppPaths.installAppManifest)
             return true

@@ -9,7 +9,7 @@ app: build
 	./scripts/build-app.sh
 
 run-app: app
-	open dist/mouse-keeper.app
+	open "dist/Mouse Keeper.app"
 
 dmg: build
 	./scripts/build-dmg.sh

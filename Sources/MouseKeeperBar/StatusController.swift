@@ -33,11 +33,11 @@ final class StatusController: NSObject {
             button.image = StatusIcon.image(running: false)
             button.imagePosition = .imageOnly
             button.appearsDisabled = false
-            button.toolTip = "mouse-keeper"
+            button.toolTip = "Mouse Keeper"
             button.target = self
             button.action = #selector(statusItemClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityLabel("mouse-keeper")
+            button.setAccessibilityLabel("Mouse Keeper")
             button.setAccessibilityValue("未连接")
         }
     }
@@ -98,7 +98,7 @@ final class StatusController: NSObject {
                 #selector(chooseCLI)
             ))
             menu.addItem(.separator())
-            menu.addItem(actionItem("退出 mouse-keeper", #selector(quit)))
+            menu.addItem(actionItem("退出 Mouse Keeper", #selector(quit)))
             return
         }
 
@@ -126,7 +126,7 @@ final class StatusController: NSObject {
             menu.addItem(.separator())
             menu.addItem(moreItem(current))
         } else if let lastError {
-            menu.addItem(infoItem("无法读取 mouse-keeper 状态"))
+            menu.addItem(infoItem("无法读取 Mouse Keeper 状态"))
             menu.addItem(infoItem(shorten(lastError)))
             menu.addItem(.separator())
             menu.addItem(actionItem("重新加载", #selector(refreshNow)))
@@ -135,7 +135,7 @@ final class StatusController: NSObject {
                 #selector(chooseCLI)
             ))
         } else {
-            menu.addItem(infoItem("正在读取 mouse-keeper 状态…"))
+            menu.addItem(infoItem("正在读取 Mouse Keeper 状态…"))
             menu.addItem(.separator())
             menu.addItem(actionItem("重新加载", #selector(refreshNow)))
             menu.addItem(actionItem(
@@ -145,12 +145,12 @@ final class StatusController: NSObject {
         }
 
         menu.addItem(.separator())
-        menu.addItem(actionItem("退出 mouse-keeper", #selector(quit)))
+        menu.addItem(actionItem("退出 Mouse Keeper", #selector(quit)))
     }
 
     private func addStatusSection(_ current: StatusSnapshot) {
         menu.addItem(infoItem(
-            "mouse-keeper · \(current.running ? "运行中" : "已停止")"
+            "Mouse Keeper · \(current.running ? "运行中" : "已停止")"
         ))
 
         if current.running {
@@ -401,7 +401,7 @@ final class StatusController: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "重置辅助功能授权？"
-        alert.informativeText = "这会从系统设置中移除 mouse-keeper 的旧授权，"
+        alert.informativeText = "这会从系统设置中移除 Mouse Keeper 的旧授权，"
             + "然后重新发起申请。"
         alert.alertStyle = .warning
         alert.addButton(withTitle: "重置并申请")
@@ -462,7 +462,7 @@ final class StatusController: NSObject {
         guard FileManager.default.fileExists(atPath: path) else {
             showError(
                 title: "状态目录不存在",
-                message: "请先启动一次 mouse-keeper。"
+                message: "请先启动一次 Mouse Keeper。"
             )
             return
         }
@@ -654,17 +654,17 @@ final class StatusController: NSObject {
         button.setAccessibilityValue(running ? "运行中" : "已停止")
 
         if let lastError {
-            button.toolTip = "mouse-keeper：\(shorten(lastError))"
+            button.toolTip = "Mouse Keeper：\(shorten(lastError))"
         } else if let snapshot {
             if snapshot.running {
                 let idle = snapshot.idleSeconds.map(durationText) ?? "—"
-                button.toolTip = "mouse-keeper 运行中 · 空闲 \(idle)"
+                button.toolTip = "Mouse Keeper 运行中 · 空闲 \(idle)"
             } else {
-                button.toolTip = "mouse-keeper 已停止 · 空闲 "
+                button.toolTip = "Mouse Keeper 已停止 · 空闲 "
                     + "\(durationText(snapshot.config.idleThreshold))"
             }
         } else {
-            button.toolTip = "mouse-keeper"
+            button.toolTip = "Mouse Keeper"
         }
     }
 
@@ -674,7 +674,7 @@ final class StatusController: NSObject {
         guard let button = statusItem.button else { return }
         button.image = StatusIcon.image(running: false)
         button.appearsDisabled = false
-        button.toolTip = "mouse-keeper：未找到命令，请先运行 install.sh"
+        button.toolTip = "Mouse Keeper：未找到命令，请先运行 install.sh"
         button.setAccessibilityValue("未连接")
     }
 
