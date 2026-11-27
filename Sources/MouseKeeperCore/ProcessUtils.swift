@@ -126,4 +126,22 @@ public enum ProcessUtils {
         }
         return !isAlive(pid)
     }
+
+    /// Kills processes whose command line matches `executablePath`. Used to
+    /// stop the menu bar app during uninstall. Falls back to SIGKILL.
+    public static func terminateProcesses(matchingExecutable executablePath: String) {
+        runTool("/usr/bin/pkill", ["-f", executablePath])
+        usleep(400_000)
+        runTool("/usr/bin/pkill", ["-9", "-f", executablePath])
+    }
+
+    private static func runTool(_ path: String, _ arguments: [String]) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+        process.waitUntilExit()
+    }
 }

@@ -8,6 +8,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "mouse-keeper", targets: ["MouseKeeperCLI"]),
+        .executable(name: "mouse-keeper-bar", targets: ["MouseKeeperBar"]),
     ],
     targets: [
         .target(name: "MouseKeeperCore"),
@@ -15,5 +16,8 @@ let package = Package(
             name: "MouseKeeperCLI",
             dependencies: ["MouseKeeperCore"]
         ),
+        // The menu bar app deliberately has no dependency on MouseKeeperCore:
+        // it only executes the documented CLI and decodes its JSON.
+        .executableTarget(name: "MouseKeeperBar"),
     ]
 )

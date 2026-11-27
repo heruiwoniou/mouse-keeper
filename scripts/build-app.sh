@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_NAME="mouse-keeper"
+OUT_DIR="$ROOT/dist"
+CLI_PATH=""
+EMBED_CLI=0
+
+usage() {
+    cat <<'EOF'
+usage: build-app.sh [--cli <path>] [--embed-cli] [--output <dir>]
+
+Builds .build/release/mouse-keeper-bar, generates the app icon, and assembles
+an ad-hoc signed app bundle.
+
+By default --cli is symlinked into the bundle so the UI uses the same installed
+command as the terminal. Pass --embed-cli to copy a real CLI binary into the
+bundle instead, making the app self-contained (used by the DMG installer).
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --cli)
+            [ $# -ge 2 ] || { echo "error: --cli requires a path" >&2; exit 2; }
+            CLI_PATH="$2"
+            shift
+            ;;
+        --embed-cli)
+            EMBED_CLI=1
+            ;;
+        --output)
+            [ $# -ge 2 ] || { echo "error: --output requires a directory" >&2; exit 2; }
+            OUT_DIR="$2"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "error: unknown option: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+CLI_PATH="${CLI_PATH:-$ROOT/.build/release/mouse-keeper}"
+if [ ! -x "$CLI_PATH" ]; then
+    echo "error: mouse-keeper CLI not found or not executable: $CLI_PATH" >&2
+    echo "       run 'make build' or 'swift build -c release' first." >&2
+    exit 1
+fi
+CLI_PATH="$(cd "$(dirname "$CLI_PATH")" && pwd)/$(basename "$CLI_PATH")"
+
+echo "==> building menu bar app"
+if ! (cd "$ROOT" && swift build -c release --product mouse-keeper-bar); then
+    echo "error: failed to build mouse-keeper-bar" >&2
+    exit 1
+fi
+
+echo "==> generating app icon"
+"$ROOT/scripts/make-icon.sh" "$ROOT/build/AppIcon.icns" >/dev/null
+
+APP="$OUT_DIR/$APP_NAME.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+cp "$ROOT/.build/release/mouse-keeper-bar" "$APP/Contents/MacOS/"
+cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/build/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+
+if [ "$EMBED_CLI" -eq 1 ]; then
+    # A real copy makes the app self-contained: the DMG can be installed by
+    # dragging it to Applications without a separate CLI installation.
+    install -m 755 "$CLI_PATH" "$APP/Contents/Resources/mouse-keeper"
+    codesign --force --sign - "$APP/Contents/Resources/mouse-keeper" \
+        >/dev/null 2>&1 \
+        || codesign --force --sign - "$APP/Contents/Resources/mouse-keeper"
+else
+    # A symlink, not a copy: one CLI installation is the single source of truth.
+    ln -sfn "$CLI_PATH" "$APP/Contents/Resources/mouse-keeper"
+fi
+
+# Ad-hoc signing is enough for a locally built, non-sandboxed menu bar app.
+codesign --force --sign - "$APP" >/dev/null 2>&1 \
+    || codesign --force --sign - "$APP"
+
+echo "$APP"

@@ -3,6 +3,11 @@ import Darwin
 import Foundation
 
 public struct DaemonConfig: Codable, Sendable, Equatable {
+    public static let minIdleThreshold: TimeInterval = 1
+    public static let maxIdleThreshold: TimeInterval = 86_400
+    public static let minDistance: Double = 1
+    public static let maxDistance: Double = 100
+
     public var idleThreshold: TimeInterval
     public var distance: Double
     public var pollInterval: TimeInterval
@@ -13,6 +18,11 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         // Half a second by default; shortened automatically for tiny test
         // thresholds so short-lived runs still behave predictably.
         self.pollInterval = min(0.5, max(0.05, idleThreshold / 10))
+    }
+
+    public var isValid: Bool {
+        (Self.minIdleThreshold...Self.maxIdleThreshold).contains(idleThreshold)
+            && (Self.minDistance...Self.maxDistance).contains(distance)
     }
 }
 

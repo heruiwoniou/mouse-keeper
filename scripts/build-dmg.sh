@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Build a drag-to-Applications DMG containing a self-contained .app.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+    "$ROOT/Resources/Info.plist")"
+OUT="$ROOT/dist/mouse-keeper-$VERSION.dmg"
+STAGING=""
+
+usage() {
+    cat <<EOF
+usage: build-dmg.sh [--output <file>]
+
+Builds a self-contained mouse-keeper.app (with the CLI embedded in
+Contents/Resources) and packages it into a compressed DMG together with an
+Applications shortcut. Open the DMG and drag the app onto Applications.
+
+Options:
+  --output <file>   Output DMG path (default: dist/mouse-keeper-$VERSION.dmg)
+  -h, --help        Show this help
+EOF
+}
+
+cleanup() {
+    if [ -n "$STAGING" ]; then
+        rm -rf "$STAGING"
+    fi
+}
+trap cleanup EXIT
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --output)
+            [ $# -ge 2 ] || {
+                echo "error: --output requires a file path" >&2
+                exit 2
+            }
+            OUT="$2"
+            shift
+            ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "error: unknown option: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+if [ "$(uname -s)" != "Darwin" ]; then
+    echo "error: mouse-keeper only supports macOS" >&2
+    exit 1
+fi
+command -v hdiutil >/dev/null 2>&1 || {
+    echo "error: hdiutil not found" >&2
+    exit 1
+}
+
+STAGING="$(mktemp -d "${TMPDIR:-/tmp}/mouse-keeper-dmg.XXXXXX")"
+
+echo "==> building self-contained app"
+"$ROOT/scripts/build-app.sh" --embed-cli --output "$STAGING" >/dev/null
+
+APP="$STAGING/mouse-keeper.app"
+[ -x "$APP/Contents/Resources/mouse-keeper" ] || {
+    echo "error: embedded CLI missing from $APP" >&2
+    exit 1
+}
+if [ -L "$APP/Contents/Resources/mouse-keeper" ]; then
+    echo "error: embedded CLI is a symlink; DMG must be self-contained" >&2
+    exit 1
+fi
+
+echo "==> verifying app signature"
+codesign --verify --deep --strict "$APP"
+
+# The Applications symlink is the drag target inside the mounted DMG.
+ln -s /Applications "$STAGING/Applications"
+
+cat >"$STAGING/安装说明.txt" <<EOF
+mouse-keeper $VERSION
+
+安装
+  1. 将 mouse-keeper.app 拖到 Applications（应用程序）文件夹。
+  2. 从 Applications 中打开 mouse-keeper.app。
+  3. 首次打开如果被 macOS 拦截，右键点击 App，选择“打开”。
+
+使用
+  - App 只显示在菜单栏，没有主窗口，也没有 Dock 图标。
+  - 点击菜单栏图标可启动/停止 daemon、调整空闲时间和移动幅度。
+  - 如需重置系统空闲计时器，请在菜单里点击
+    “辅助功能：未授权，点击申请…”。
+  - 退出 App 不会自动停止 daemon；请先在菜单里点“停止”。
+
+卸载
+  1. 在菜单栏菜单里点“停止”。
+  2. 点“退出 mouse-keeper”。
+  3. 将 Applications 中的 mouse-keeper.app 拖到废纸篓。
+  4. 可选：删除 ~/Library/Application Support/mouse-keeper
+     以清除配置、状态和日志。
+
+本 App 已内嵌 mouse-keeper 命令行工具，无需另外运行 install.sh。
+EOF
+
+mkdir -p "$(dirname "$OUT")"
+rm -f "$OUT"
+
+echo "==> creating DMG"
+hdiutil create \
+    -volname "mouse-keeper $VERSION" \
+    -srcfolder "$STAGING" \
+    -ov \
+    -format UDZO \
+    "$OUT" >/dev/null
+
+echo "==> verifying DMG"
+hdiutil verify "$OUT" >/dev/null
+
+echo ""
+echo "$OUT"

@@ -3,12 +3,26 @@
 macOS 上的“鼠标保活”小工具。启动后运行一个后台 daemon：当鼠标连续 3 分钟没有移动时，
 把光标移动 **1 个点** 并立刻复位，幅度尽可能小。
 
-- `mouse-keeper start`：注册并启动后台 daemon（重复执行不会启动多份）
-- `mouse-keeper stop`：停止 daemon 并清理运行状态
-- `mouse-keeper uninstall`：停止 daemon，删除安装的二进制和状态，形成完整闭环
-- 空闲阈值、移动幅度可配置
-- 屏幕锁定或按住鼠标键（拖拽中）时自动跳过，不打断操作
-- 如果用户恰好在 nudge 期间移动了鼠标，工具不会把光标拉回去
+项目包含两层，彼此低耦合：
+
+- **CLI / daemon**：`mouse-keeper`，负责全部实际功能，可脱离 App 独立使用。
+- **菜单栏 App**：`mouse-keeper.app`，只调用 CLI，负责启动/停止、调参和展示状态。
+
+## 功能
+
+- 菜单栏 App 启动后**只有菜单栏图标**，没有主窗口，也没有 Dock 图标。
+- 自行绘制的应用图标和菜单栏模板图标：
+  - 运行中：光标 + 薄荷色脉冲弧；
+  - 已停止：光标 + 暂停条。
+- 左键或右键点击菜单栏图标打开菜单：
+  - 启动 / 停止
+  - 空闲时间：1 / 3 / 5 / 10 / 15 / 30 分钟、1 小时
+  - 移动幅度：1 / 2 / 3 / 5 pt
+  - 辅助功能权限状态、申请权限、打开系统设置
+  - 打开日志、打开状态目录、选择 CLI、重新加载
+  - 退出 App
+- 屏幕锁定或按住鼠标键（拖拽中）时自动跳过，不打断操作。
+- 如果用户恰好在 nudge 期间移动了鼠标，工具不会把光标拉回去。
 
 ## 要求
 
@@ -24,30 +38,106 @@ macOS 上的“鼠标保活”小工具。启动后运行一个后台 daemon：�
 安装脚本会依次完成：
 
 1. `swift build -c release`
-2. 安装到 `~/.local/bin/mouse-keeper`
+2. 安装 CLI 到 `~/.local/bin/mouse-keeper`
 3. 记录安装路径（供 `uninstall` 使用）
 4. **自动发起 macOS 辅助功能权限申请**（`--no-permission` 可跳过）
-5. 打印下一步命令
+5. 构建并安装菜单栏 App 到 `~/Applications/mouse-keeper.app`
+6. 记录 App 路径（卸载时一并清理）
+
+安装完成后可以直接打开 App：
+
+```sh
+open ~/Applications/mouse-keeper.app
+```
 
 可用选项：
 
 ```sh
-PREFIX=/usr/local ./install.sh   # 安装到 /usr/local/bin
+./install.sh --launch-app        # 安装后自动打开菜单栏 App
+./install.sh --no-app            # 只安装 CLI，不构建/安装 App
 ./install.sh --start             # 安装后立即启动 daemon
 ./install.sh --no-permission     # CI/无 GUI 环境：跳过权限申请
+PREFIX=/usr/local ./install.sh   # CLI 安装到 /usr/local/bin
+APP_DIR=/Applications ./install.sh  # App 安装到 /Applications
 ./install.sh --uninstall         # 卸载（见下文）
 ```
 
 如果安装时 daemon 正在运行，脚本会先停止旧实例，安装完成后自动恢复运行，
 并保留原来的 `--idle` / `--distance` 配置。
+如果安装时菜单栏 App 正在运行，脚本会先退出旧 App，安装完成后自动重新打开。
 也兼容 `make install`（内部同样调用 `install.sh`）。
 
-## 使用
+## 安装包（DMG）
+
+如果不想先安装命令行工具，也可以生成一个可拖拽安装的 DMG：
+
+```sh
+make dmg
+# 或
+./scripts/build-dmg.sh
+# 生成 dist/mouse-keeper-0.1.0.dmg
+```
+
+打开 DMG 后，把 `mouse-keeper.app` 拖到旁边的 `Applications`（应用程序）文件夹，
+然后从 Applications 打开即可。DMG 里的 App 是**自包含**的：命令行工具已经内嵌在
+`Contents/Resources/mouse-keeper`，不需要另外运行 `install.sh`，也不需要把 CLI
+放进 `PATH`。
+
+- 打开后同样只有菜单栏图标，没有主窗口和 Dock 图标。
+- 首次打开如果被 macOS 的开发者验证拦截，请在 Finder 中右键 App → **打开**；
+  或执行：
+
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/mouse-keeper.app
+  ```
+
+- 本安装包没有做 Apple 公证（notarization），只使用本地 ad-hoc 签名。
+- 更新时先停止 daemon 并退出旧 App，再把新 App 拖入 Applications 覆盖。
+- 卸载：菜单里点“停止” → “退出 mouse-keeper”，然后把 App 拖到废纸篓；
+  需要的话再删除 `~/Library/Application Support/mouse-keeper`。
+- `install.sh` 安装的 App 与 DMG 里的 App 使用同一个 bundle id，二者选一种即可。
+
+选择哪种方式：
+
+- 想同时使用终端命令 `mouse-keeper`：用 `./install.sh`。
+- 只想要菜单栏 App、拖拽安装：用 DMG。
+
+## 菜单栏 App
+
+```sh
+open ~/Applications/mouse-keeper.app
+```
+
+- 启动后只出现菜单栏图标，不会打开窗口，也不会在 Dock 中显示。
+- 左键或右键都可以打开菜单；菜单里会实时显示运行状态、空闲时间、上次 nudge
+  次数和辅助功能权限。
+- 图标会每隔 2 秒刷新一次；从终端执行 `mouse-keeper start/stop/config set`，
+  App 也会在 2 秒内同步。
+- 菜单栏 App 不是必装的；只用 CLI 也完全没问题。
+- **退出菜单栏 App 只会关闭界面，不会自动停止 daemon**；要停止服务请在菜单里点
+  “停止”，或执行 `mouse-keeper stop`。
+
+App 查找 CLI 的顺序：
+
+1. `MOUSE_KEEPER_BIN` 环境变量；
+2. App 内保存的“选择 mouse-keeper 命令…”路径；
+3. `mouse-keeper.app/Contents/Resources/mouse-keeper`
+   （`install.sh` 创建的是软链接；DMG 里是自包含的真实副本）；
+4. `~/.local/bin/mouse-keeper`；
+5. `/usr/local/bin/mouse-keeper`；
+6. `/opt/homebrew/bin/mouse-keeper`。
+
+如果都找不到，菜单会提示“选择 mouse-keeper 命令…”，手动指向 CLI 即可。
+
+## 使用 CLI
 
 ```sh
 mouse-keeper start                 # 默认：空闲 3 分钟，移动 1pt
 mouse-keeper start --idle 5m       # 自定义空闲阈值：180 / 30s / 5m / 1h
 mouse-keeper start --distance 2    # 自定义移动幅度（默认 1pt，最小 1pt）
+mouse-keeper config                # 查看已保存设置
+mouse-keeper config --json         # 机器可读设置
+mouse-keeper config set --idle 5m  # 修改设置；运行中会立即重启生效
 mouse-keeper status                # 查看运行状态
 mouse-keeper status --json         # 机器可读输出
 mouse-keeper restart --idle 3m     # 以新配置重启
@@ -57,7 +147,53 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 ```
 
 `start` 之后 daemon 会脱离终端运行，关闭终端或退出当前 shell 都不会影响它；
-需要显式执行 `mouse-keeper stop`。它不会开机自启，每次登录后需要 start 一次。
+需要显式执行 `mouse-keeper stop`。它不会开机自启，每次登录后需要 start 一次
+（也可以把 App 手动加入“登录项”，但项目本身不自动注册）。
+
+`start` / `restart` / `config set` 传入的设置会写入 `config.json`，停止后也不会丢失；
+下次 `start` 不带参数时自动沿用。
+
+## 菜单栏 App 与 CLI 的接口（低耦合）
+
+`Sources/MouseKeeperBar` **不依赖** `MouseKeeperCore`，也不直接读写 daemon 文件。
+它只做两件事：执行 `mouse-keeper` 命令，解码 `status --json`。
+
+| 菜单动作 | 调用 |
+| --- | --- |
+| 显示当前状态 | `mouse-keeper status --json`（每 2 秒） |
+| 启动 / 停止 | `mouse-keeper start` / `mouse-keeper stop` |
+| 设置空闲时间 | `mouse-keeper config set --idle 5m` |
+| 设置移动幅度 | `mouse-keeper config set --distance 1` |
+| 申请辅助功能权限 | `mouse-keeper permission` |
+| 打开辅助功能设置 | `x-apple.systempreferences:...Privacy_Accessibility` |
+
+`status --json` 关键字段：
+
+```json
+{
+  "schemaVersion": 1,
+  "running": true,
+  "config": { "idleThreshold": 180, "distance": 1 },
+  "idleThreshold": 180,
+  "distance": 1,
+  "idleSeconds": 42.5,
+  "lastNudgeAt": "2026-11-27T01:14:22Z",
+  "nudgeCount": 2,
+  "accessibilityTrusted": true,
+  "logFile": "/Users/me/Library/Application Support/mouse-keeper/mouse-keeper.log",
+  "stateDirectory": "/Users/me/Library/Application Support/mouse-keeper"
+}
+```
+
+- `config` 永远存在，来自 `config.json`，即使 daemon 停止也可用于菜单勾选。
+- `running` 决定显示启动还是停止。
+- `status` 在未运行时退出码为 `3`，请解析 JSON，不要把退出码 3 当成错误。
+- `config set` 在 daemon 运行时会自动重启它以立即生效；命令返回后重新拉取一次
+  `status --json` 即可。
+- 所有变更命令成功返回 `0`，参数错误返回 `2`。
+- 自动化测试可设置 `MOUSE_KEEPER_STATE_DIR=/tmp/...` 隔离状态，不会影响真实配置。
+- 菜单栏 App 作为父进程启动 daemon 时，macOS 可能把辅助功能授权归因到 App
+  本身；此时从 App 菜单里点击“辅助功能：未授权，点击申请…”即可。
 
 ## 权限（安装时自动申请）
 
@@ -72,8 +208,16 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 打开运行安装脚本的终端 App（或直接把 `~/.local/bin/mouse-keeper` 加进去）。
 之后可执行 `mouse-keeper restart` 让它立即生效。
 
+菜单栏 App 也可能需要单独的授权（TCC 按 App 身份记录）。如果菜单显示
+“辅助功能：未授权”：
+
+1. 点击菜单里的“辅助功能：未授权，点击申请…”；
+2. 如果系统没有弹窗，点击“打开辅助功能设置…”；
+3. 在列表中找到 **mouse-keeper** 并打开开关；
+4. 重新打开 App 或点击“重新加载状态”。
+
 未授权时工具仍会移动光标（通过 `CGWarpMouseCursorPosition`），只是系统 HID
-空闲时间不一定会被重置。`status` 会显示当前权限状态。
+空闲时间不一定会被重置。`status` 和 App 菜单都会显示当前权限状态。
 
 ### 手动添加权限
 
@@ -86,8 +230,9 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 3. 也可以只给本工具授权：点 `+`，在文件选择框按 `Cmd+Shift+G`，输入
    `~/.local/bin/mouse-keeper` 并回车，然后打开；或在 Finder 中按
    `Cmd+Shift+.` 显示隐藏文件，进入 `~/.local/bin` 把 `mouse-keeper` 拖进列表。
-4. 完全退出终端（`Cmd+Q`）再重新打开，让权限生效。
-5. 重启 daemon 并确认：
+4. 菜单栏 App 同理：在 `~/Applications` 中选择 `mouse-keeper.app` 加入列表。
+5. 完全退出终端（`Cmd+Q`）再重新打开，让权限生效。
+6. 重启 daemon 并确认：
 
 ```sh
 mouse-keeper restart
@@ -98,16 +243,10 @@ mouse-keeper doctor     # 当前命令进程的权限状态
 说明：
 
 - 从终端启动的 daemon 通常继承终端 App 的授权，**授权终端即可**，最省事。
+- 通过菜单栏 App 启动时，建议给 `mouse-keeper.app` 授权，最省事。
 - 通过 launchd、SSH 等方式启动时，建议直接给 `mouse-keeper` 二进制授权。
-- 重新编译或覆盖安装后，针对二进制本身的授权可能失效；在列表里删除条目后重新添加即可。
-- 如果开关是打开的但仍不生效，删除对应条目重新添加，或只重置该 App 的授权：
-
-```sh
-tccutil reset Accessibility com.googlecode.iterm2   # iTerm2
-tccutil reset Accessibility com.apple.Terminal      # Terminal
-```
-
-  不带 bundle id 的 `mouse-keeper` 二进制没有可用的 `tccutil` 标识，只能在系统设置里手动删除。
+- 重新编译或覆盖安装后，针对二进制/App 本身的授权可能失效；在列表里删除条目后
+  重新添加即可。
 - macOS 有时会隔一段时间再次弹窗确认，点击 **允许** 即可。
 
 ## 工作原理
@@ -119,24 +258,38 @@ tccutil reset Accessibility com.apple.Terminal      # Terminal
   - 到达屏幕边缘时会自动换方向；用户中途动鼠标则不会强行复位。
 - 用 `flock` 锁文件保证同一时间只有一个 daemon；pid 文件用于停止时精确定位进程。
 - 收到 SIGTERM/SIGINT 时清理 pid/state 文件后退出。
+- 菜单栏 App 使用 `NSStatusItem`、`.accessory` 激活策略和 `LSUIElement`，
+  所以没有主窗口、没有 Dock 图标；全部功能都通过子进程调用 CLI。
 
 ## 文件位置
 
 ```
 ~/Library/Application Support/mouse-keeper/
+├── config.json         # 持久化设置（idleThreshold / distance）
 ├── daemon.json         # pid、可执行文件路径、启动参数
 ├── state.json          # 最近活动、nudge 次数、权限状态
 ├── daemon.lock         # flock 单实例锁
 ├── mouse-keeper.log    # daemon 日志
-└── installed-binary    # install.sh 记录的安装路径
+├── installed-binary    # install.sh 记录的 CLI 路径
+└── installed-app       # install.sh 记录的菜单栏 App 路径
+
+~/Applications/mouse-keeper.app/
+├── Contents/Info.plist
+├── Contents/MacOS/mouse-keeper-bar
+└── Contents/Resources/
+    ├── AppIcon.icns
+    └── mouse-keeper -> ~/.local/bin/mouse-keeper
 ```
 
-`daemon.json` 和 `state.json` 由运行中的 daemon 维护；日志、锁文件和
-`installed-binary` 会保留到卸载为止。
+`install.sh` 安装的版本里 `Contents/Resources/mouse-keeper` 是指向已安装 CLI
+的软链接；DMG 里的 App 则是真实 CLI 副本，因此可以脱离 `~/.local/bin` 独立运行。
+
+`daemon.json` 和 `state.json` 由运行中的 daemon 维护；`config.json`、日志、锁文件、
+`installed-binary` 和 `installed-app` 会保留到卸载为止。
 
 ## 卸载
 
-以下几种方式等价：
+通过 `install.sh` 安装后，以下几种方式等价：
 
 ```sh
 mouse-keeper uninstall            # 交互确认
@@ -147,37 +300,63 @@ make uninstall
 
 非交互环境（stdin 不是终端）必须加 `--yes`，否则会拒绝执行。
 
-`uninstall` 会：
+如果是通过 DMG 拖拽安装的 App，不经过 `install.sh` 的安装清单：先在菜单里点
+“停止”，再点“退出 mouse-keeper”，然后把 `/Applications/mouse-keeper.app`
+拖到废纸篓即可。需要彻底清理时再删除状态目录：
+
+```sh
+rm -rf ~/Library/Application\ Support/mouse-keeper
+```
+
+通过 `install.sh` 安装的版本，`uninstall` 会：
 
 1. 停止正在运行的 daemon
-2. 删除 `install.sh` 安装的二进制（开发构建 `.build/...` 不会被删除）
-3. 删除 `~/Library/Application Support/mouse-keeper/`（pid、状态、日志）
+2. 停止并删除 `install.sh` 安装的菜单栏 App
+3. 删除 `install.sh` 安装的 CLI（开发构建 `.build/...` 不会被删除）
+4. 删除 `~/Library/Application Support/mouse-keeper/`（配置、pid、状态、日志）
 
-使用 `--keep-state` 可以在卸载时保留日志和状态目录，只停止 daemon 并删除安装的二进制：
+使用 `--keep-state` 可以在卸载时保留配置、日志和状态目录，只停止 daemon 并删除
+CLI 与 App：
 
 ```sh
 mouse-keeper uninstall --yes --keep-state
 ```
 
 macOS 不会允许程序自动撤销「辅助功能」授权，需要手动到
-**系统设置 → 隐私与安全性 → 辅助功能** 中移除 `mouse-keeper`。
+**系统设置 → 隐私与安全性 → 辅助功能** 中移除 `mouse-keeper` / `mouse-keeper.app`。
 
 ## 开发
 
 ```sh
-make build   # swift build -c release
-make test    # 构建并运行端到端 smoke test（会短暂启动真实 daemon）
+make build     # swift build -c release（CLI + 菜单栏 App）
+make test      # 构建并运行 CLI 端到端 smoke test
+make app       # 生成 dist/mouse-keeper.app（开发用，内嵌指向 .build CLI 的软链接）
+make run-app   # make app 后打开 dist/mouse-keeper.app
+make dmg       # 生成自包含的 dist/mouse-keeper-0.1.0.dmg
+```
+
+图标是脚本绘制的，可随时重新生成：
+
+```sh
+./scripts/make-icon.sh
+# 生成 build/AppIcon.icns 和 build/AppIcon-1024.png
 ```
 
 smoke test 会采样光标位置；如果测试期间你移动了鼠标，nudge 检查会显示
 `skipped`（daemon 正确地没有打扰活跃用户），而不是误报失败。
+测试通过 `MOUSE_KEEPER_STATE_DIR` 使用临时状态目录，不会改动你的真实配置和 daemon。
 
 项目结构：
 
 ```
-Sources/MouseKeeperCore/   # 鼠标控制、空闲判断、进程/状态文件、daemon
-Sources/MouseKeeperCLI/    # mouse-keeper 命令行入口
-install.sh                 # 安装 / 申请权限 / 卸载
-tests/smoke.sh             # start → nudge → stop 的端到端测试
+Sources/MouseKeeperCore/    # 鼠标控制、空闲判断、进程/状态文件、daemon
+Sources/MouseKeeperCLI/     # mouse-keeper 命令行入口
+Sources/MouseKeeperBar/     # 纯菜单栏 App（只调用 CLI，不依赖 Core）
+Resources/Info.plist        # App bundle 配置（LSUIElement 等）
+scripts/build-app.sh        # 组装、签名 .app，并生成 CLI 软链接或内嵌副本
+scripts/build-dmg.sh        # 生成可拖拽安装的自包含 DMG
+scripts/make-icon.sh        # 由 make-icon.swift 生成 .icns
+install.sh                  # 安装 / 申请权限 / 安装 App / 卸载
+tests/smoke.sh              # CLI 的 start → nudge → stop 端到端测试
 tests/cursor-position.swift # smoke test 用的光标位置采样器
 ```

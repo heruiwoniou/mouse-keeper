@@ -6,6 +6,15 @@ public enum AppPaths {
     public static let directoryName = "mouse-keeper"
 
     public static var stateDirectory: URL {
+        // Allows tests and sandboxed callers to keep their state away from the
+        // real installation. The daemon inherits this from the CLI process.
+        if let override = ProcessInfo.processInfo.environment["MOUSE_KEEPER_STATE_DIR"],
+           !override.isEmpty
+        {
+            let expanded = (override as NSString).expandingTildeInPath
+            return URL(fileURLWithPath: expanded, isDirectory: true)
+        }
+
         let base = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
@@ -34,11 +43,24 @@ public enum AppPaths {
         stateDirectory.appendingPathComponent("mouse-keeper.log")
     }
 
+    /// Persisted user settings (idle threshold and nudge distance). Unlike
+    /// daemon.json, this survives restarts and is the source of truth for the
+    /// menu bar UI.
+    public static var configFile: URL {
+        stateDirectory.appendingPathComponent("config.json")
+    }
+
     /// Absolute path of the binary installed by `install.sh`, one path per
     /// line. Lets `uninstall` remove the right copy even when it is invoked
     /// from a development build.
     public static var installManifest: URL {
         stateDirectory.appendingPathComponent("installed-binary")
+    }
+
+    /// Absolute path of the menu bar app installed by `install.sh`, so
+    /// `uninstall` can stop and remove it as well.
+    public static var installAppManifest: URL {
+        stateDirectory.appendingPathComponent("installed-app")
     }
 
     public static func ensureStateDirectory() throws {

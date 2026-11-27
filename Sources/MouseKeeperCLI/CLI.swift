@@ -3,7 +3,7 @@ import Foundation
 import MouseKeeperCore
 
 public enum CLI {
-    public static let version = "0.0.1"
+    public static let version = "0.1.0"
     private static let binaryName = "mouse-keeper"
 
     public static func run(arguments: [String]) -> Int32 {
@@ -22,6 +22,8 @@ public enum CLI {
             return uninstall(rest)
         case "restart":
             return restart(rest)
+        case "config":
+            return configCommand(rest)
         case "status":
             return status(json: rest.contains("--json"))
         case "run":
@@ -58,8 +60,12 @@ public enum CLI {
             return 0
         }
 
-        if DaemonLock.isHeld() {
-            if let record = PidFile.read() {
+        if isDaemonRunning() {
+            if options.didOverride {
+                print("mouse-keeper is already running; apply changes with:")
+                print("  mouse-keeper config set --idle <duration> [--distance <points>]")
+                print("  mouse-keeper restart [--idle <duration>] [--distance <points>]")
+            } else if let record = PidFile.read() {
                 print("mouse-keeper is already running (pid \(record.pid))")
             } else {
                 print("mouse-keeper is already running")
@@ -113,6 +119,12 @@ public enum CLI {
             fail("daemon failed to start; recent log output:")
             printLogTail()
             return 1
+        }
+
+        do {
+            try ConfigStore.save(config)
+        } catch {
+            fail("warning: daemon started, but settings could not be saved: \(error)")
         }
 
         print("mouse-keeper started (pid \(record.pid))")
@@ -199,6 +211,7 @@ public enum CLI {
 
         let assumeYes = arguments.contains("--yes") || arguments.contains("-y")
         let keepState = arguments.contains("--keep-state")
+        let installedApp = readInstalledApp()
 
         let current = ProcessUtils.currentExecutablePath()
         let recorded = readInstallManifest() ?? current
@@ -222,6 +235,9 @@ public enum CLI {
             }
             print("This will:")
             print("  stop the mouse-keeper daemon")
+            if let installedApp {
+                print("  stop and remove the menu bar app \(installedApp)")
+            }
             if let removableBinary {
                 print("  remove \(removableBinary)")
             } else {
@@ -242,6 +258,8 @@ public enum CLI {
             fail("the daemon could not be stopped; nothing was removed")
             return 1
         }
+
+        guard removeInstalledApp() else { return 1 }
 
         if let removableBinary {
             if FileManager.default.fileExists(atPath: removableBinary) {
@@ -288,10 +306,148 @@ public enum CLI {
         return path
     }
 
+    private static func readInstalledApp() -> String? {
+        guard let data = try? Data(contentsOf: AppPaths.installAppManifest),
+              let path = String(data: data, encoding: .utf8)?
+                  .trimmingCharacters(in: .whitespacesAndNewlines),
+              !path.isEmpty
+        else {
+            return nil
+        }
+        return path
+    }
+
+    /// Stops and removes the menu bar app recorded by install.sh. The app is a
+    /// separate process that only shells out to this CLI, so it must be stopped
+    /// before its bundle is deleted.
+    private static func removeInstalledApp() -> Bool {
+        guard let appPath = readInstalledApp() else { return true }
+        let appURL = URL(fileURLWithPath: appPath)
+
+        guard appURL.pathExtension == "app",
+              appURL.lastPathComponent == "mouse-keeper.app"
+        else {
+            try? FileManager.default.removeItem(at: AppPaths.installAppManifest)
+            return true
+        }
+
+        let executable = appURL
+            .appendingPathComponent("Contents/MacOS/mouse-keeper-bar").path
+        ProcessUtils.terminateProcesses(matchingExecutable: executable)
+
+        if FileManager.default.fileExists(atPath: appURL.path) {
+            do {
+                try FileManager.default.removeItem(at: appURL)
+                print("removed \(appPath)")
+            } catch {
+                fail("could not remove \(appPath): \(error)")
+                return false
+            }
+        }
+        try? FileManager.default.removeItem(at: AppPaths.installAppManifest)
+        return true
+    }
+
     private static func restart(_ arguments: [String]) -> Int32 {
         let stopResult = stop()
         guard stopResult == 0 else { return stopResult }
         return start(arguments)
+    }
+
+    private static func isDaemonRunning() -> Bool {
+        if DaemonLock.isHeld() { return true }
+        guard let record = PidFile.read() else { return false }
+        return ProcessUtils.isAlive(record.pid)
+            && ProcessUtils.ownsProcess(record.pid, recordedExecutable: record.executable)
+    }
+
+    // MARK: - Config
+
+    private static func configCommand(_ arguments: [String]) -> Int32 {
+        if arguments.contains("--help") || arguments.contains("-h") {
+            printConfigHelp()
+            return 0
+        }
+
+        if arguments.isEmpty || arguments == ["--json"] {
+            return showConfig(json: arguments.contains("--json"))
+        }
+
+        guard arguments.first == "set" else {
+            fail("unknown config option: \(arguments.first ?? "")")
+            printConfigHelp(toStandardError: true)
+            return 2
+        }
+        return setConfig(Array(arguments.dropFirst()))
+    }
+
+    private static func showConfig(json: Bool) -> Int32 {
+        let config = ConfigStore.load() ?? DaemonConfig()
+
+        if json {
+            let stored = StoredConfig(
+                idleThreshold: config.idleThreshold,
+                distance: config.distance
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let data = try? encoder.encode(stored),
+               let text = String(data: data, encoding: .utf8)
+            {
+                print(text)
+            }
+            return 0
+        }
+
+        print("idle threshold: \(humanDuration(config.idleThreshold))")
+        print("nudge distance: \(formatNumber(config.distance)) pt")
+        print("config file: \(AppPaths.configFile.path)")
+        return 0
+    }
+
+    private static func setConfig(_ arguments: [String]) -> Int32 {
+        let stored = ConfigStore.load() ?? DaemonConfig()
+        let options: ParsedOptions
+        do {
+            options = try parseConfig(arguments, base: stored)
+        } catch {
+            fail(String(describing: error))
+            return 2
+        }
+        if options.showHelp {
+            printConfigHelp()
+            return 0
+        }
+        guard options.didOverride else {
+            fail("config set requires --idle and/or --distance")
+            return 2
+        }
+
+        do {
+            try ConfigStore.save(options.config)
+        } catch {
+            fail("could not save settings: \(error)")
+            return 1
+        }
+
+        print(
+            "settings saved: idle \(humanDuration(options.config.idleThreshold)), "
+                + "distance \(formatNumber(options.config.distance)) pt"
+        )
+        print("  file: \(AppPaths.configFile.path)")
+
+        guard isDaemonRunning() else {
+            print("  daemon is not running; changes apply on next start")
+            return 0
+        }
+
+        guard stop(quiet: true) == 0 else {
+            fail("settings were saved, but the running daemon could not be restarted")
+            return 1
+        }
+
+        print("  restarting daemon to apply settings")
+        return start([])
     }
 
     private static func status(json: Bool) -> Int32 {
@@ -304,7 +460,23 @@ public enum CLI {
         } ?? false
         let running = alive || lockHeld
 
+        // Persisted settings are the source of truth for the UI, even while the
+        // daemon is stopped. Fall back to the running record for installs that
+        // predate config.json.
+        let configured = ConfigStore.load()
+            ?? record.map { DaemonConfig(idleThreshold: $0.idleThreshold, distance: $0.distance) }
+            ?? state.map { DaemonConfig(idleThreshold: $0.idleThreshold, distance: $0.distance) }
+            ?? DaemonConfig()
+
+        let idleSeconds: Double?
+        if running, let lastActivity = state?.lastActivityAt {
+            idleSeconds = max(0, Date().timeIntervalSince(lastActivity))
+        } else {
+            idleSeconds = nil
+        }
+
         let report = StatusReport(
+            schemaVersion: 1,
             running: running,
             pid: running ? record?.pid : nil,
             executable: running ? record?.executable : nil,
@@ -317,6 +489,11 @@ public enum CLI {
                 ? (record?.idleThreshold ?? state?.idleThreshold)
                 : nil,
             distance: running ? (record?.distance ?? state?.distance) : nil,
+            config: ConfigSnapshot(
+                idleThreshold: configured.idleThreshold,
+                distance: configured.distance
+            ),
+            idleSeconds: idleSeconds,
             lastActivityAt: running ? state?.lastActivityAt : nil,
             lastNudgeAt: running ? state?.lastNudgeAt : nil,
             nudgeCount: running ? state?.nudgeCount : nil,
@@ -375,6 +552,9 @@ public enum CLI {
         }
 
         print("mouse-keeper is not running")
+        print("  configured idle threshold: \(humanDuration(report.config.idleThreshold))")
+        print("  configured nudge distance: \(formatNumber(report.config.distance)) pt")
+        print("  config file: \(AppPaths.configFile.path)")
         return 3
     }
 
@@ -413,17 +593,25 @@ public enum CLI {
 
     private static func doctor() -> Int32 {
         let record = PidFile.read()
-        let running = DaemonLock.isHeld()
-            || (record.map { ProcessUtils.isAlive($0.pid) } ?? false)
+        let running = isDaemonRunning()
+        let config = ConfigStore.load() ?? DaemonConfig()
 
         print("mouse-keeper \(version)")
         print("  binary: \(ProcessUtils.currentExecutablePath())")
         if let installed = readInstallManifest() {
             print("  installed binary: \(installed)")
         }
+        if let app = readInstalledApp() {
+            print("  installed app: \(app)")
+        }
         print("  state dir: \(AppPaths.stateDirectory.path)")
         print("  log: \(AppPaths.logFile.path)")
-        if running, let record {
+        print(
+            "  config: idle \(humanDuration(config.idleThreshold)), "
+                + "distance \(formatNumber(config.distance)) pt"
+        )
+        print("  config file: \(AppPaths.configFile.path)")
+        if let record, running {
             print("  daemon: running (pid \(record.pid))")
         } else if running {
             print("  daemon: running")
@@ -439,8 +627,13 @@ public enum CLI {
     // MARK: - Options
 
     private struct ParsedOptions {
-        var config = DaemonConfig()
+        var config: DaemonConfig
         var showHelp = false
+        var didOverride = false
+
+        init(base: DaemonConfig) {
+            self.config = base
+        }
     }
 
     private enum OptionError: Error, CustomStringConvertible {
@@ -453,8 +646,13 @@ public enum CLI {
         }
     }
 
-    private static func parseConfig(_ arguments: [String]) throws -> ParsedOptions {
-        var options = ParsedOptions()
+    private static func parseConfig(
+        _ arguments: [String],
+        base: DaemonConfig? = nil
+    ) throws -> ParsedOptions {
+        var options = ParsedOptions(
+            base: base ?? ConfigStore.load() ?? DaemonConfig()
+        )
         var index = 0
 
         while index < arguments.count {
@@ -494,7 +692,9 @@ public enum CLI {
     }
 
     private static func applyIdle(_ raw: String, to options: inout ParsedOptions) throws {
-        guard let seconds = DurationParser.parse(raw), seconds >= 1, seconds <= 86400 else {
+        guard let seconds = DurationParser.parse(raw),
+              (DaemonConfig.minIdleThreshold...DaemonConfig.maxIdleThreshold).contains(seconds)
+        else {
             throw OptionError.message(
                 "invalid --idle value '\(raw)'; use seconds or a suffix like 30s, 3m, 1h"
             )
@@ -503,21 +703,31 @@ public enum CLI {
             idleThreshold: seconds,
             distance: options.config.distance
         )
+        options.didOverride = true
     }
 
     private static func applyDistance(_ raw: String, to options: inout ParsedOptions) throws {
-        guard let distance = Double(raw), distance >= 1, distance <= 100 else {
+        guard let distance = Double(raw),
+              (DaemonConfig.minDistance...DaemonConfig.maxDistance).contains(distance)
+        else {
             throw OptionError.message("invalid --distance value '\(raw)'; use 1...100 points")
         }
         options.config = DaemonConfig(
             idleThreshold: options.config.idleThreshold,
             distance: distance
         )
+        options.didOverride = true
     }
 
     // MARK: - Output helpers
 
+    private struct ConfigSnapshot: Codable {
+        var idleThreshold: TimeInterval
+        var distance: Double
+    }
+
     private struct StatusReport: Codable {
+        var schemaVersion: Int
         var running: Bool
         var pid: Int32?
         var executable: String?
@@ -525,6 +735,8 @@ public enum CLI {
         var uptimeSeconds: Double?
         var idleThreshold: TimeInterval?
         var distance: Double?
+        var config: ConfigSnapshot
+        var idleSeconds: Double?
         var lastActivityAt: Date?
         var lastNudgeAt: Date?
         var nudgeCount: Int?
@@ -542,6 +754,8 @@ public enum CLI {
           mouse-keeper start [--idle <duration>] [--distance <points>]
           mouse-keeper stop
           mouse-keeper restart [--idle <duration>] [--distance <points>]
+          mouse-keeper config [--json]
+          mouse-keeper config set --idle <duration> [--distance <points>]
           mouse-keeper status [--json]
           mouse-keeper uninstall [--yes] [--keep-state]
           mouse-keeper permission
@@ -553,6 +767,7 @@ public enum CLI {
           start       Start the background daemon (no-op if already running)
           stop        Stop the daemon
           restart     Stop, then start with the given options
+          config      Show saved settings; `config set` updates them live
           status      Show daemon state; --json for machine-readable output
           uninstall   Stop the daemon, remove the installed binary and state
           permission  Request macOS Accessibility access (recommended)
@@ -563,6 +778,30 @@ public enum CLI {
           --idle <duration>     Idle time before nudging. Default: 3m.
                                 Accepts 180, 30s, 3m, 1h.
           --distance <points>   Nudge distance. Default: 1 (smallest useful).
+
+        Settings passed to start/restart/config set are saved to config.json.
+        """
+        if toStandardError {
+            FileHandle.standardError.write(Data((text + "\n").utf8))
+        } else {
+            print(text)
+        }
+    }
+
+    private static func printConfigHelp(toStandardError: Bool = false) {
+        let text = """
+        Usage:
+          mouse-keeper config [--json]
+          mouse-keeper config set --idle <duration> [--distance <points>]
+
+        `config set` saves the values to config.json and, if the daemon is
+        running, restarts it immediately so the change takes effect.
+
+        Examples:
+          mouse-keeper config                        # show saved settings
+          mouse-keeper config --json                 # machine-readable
+          mouse-keeper config set --idle 5m          # keep the distance
+          mouse-keeper config set --idle 3m --distance 1
         """
         if toStandardError {
             FileHandle.standardError.write(Data((text + "\n").utf8))

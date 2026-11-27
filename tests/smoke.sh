@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 # End-to-end smoke test. Starts a real daemon for a few seconds with a 2s
 # threshold and stops it again. The cursor moves by 1 point and is restored.
+#
+# The whole test runs against a temporary MOUSE_KEEPER_STATE_DIR, so it never
+# touches the user's real settings, log, or daemon.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/.build/release/mouse-keeper"
-STATE="$HOME/Library/Application Support/mouse-keeper"
 TMP_DIR="$(mktemp -d)"
+STATE="$TMP_DIR/state"
+export MOUSE_KEEPER_STATE_DIR="$STATE"
 FAILED=0
 
-cleanup() {
+stop_daemon() {
     "$BIN" stop >/dev/null 2>&1 || true
+}
+
+cleanup() {
+    stop_daemon
     rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
@@ -60,16 +68,48 @@ not_running() {
     grep -q '"running" : false' <<<"$output"
 }
 
+config_has() {
+    local key="$1"
+    local value="$2"
+    "$BIN" config --json 2>/dev/null | grep -q "\"$key\" : $value"
+}
+
 # Help/version/validation do not touch the daemon.
 check "help exits 0" bash -c "'$BIN' --help >/dev/null"
 check "invalid duration is rejected" bash -c "! '$BIN' start --idle nope 2>/dev/null"
+check "config set without values is rejected" bash -c "! '$BIN' config set 2>/dev/null"
 
-cleanup
+stop_daemon
 check "not running at test start" not_running
 
-"$BIN" start --idle 2 --distance 1 >/dev/null
+# Settings persist while the daemon is stopped.
+"$BIN" config set --idle 4m --distance 2 >/dev/null
+check "config persists while stopped" config_has idleThreshold 240
+check "config distance persists" config_has distance 2
+check "config set does not start the daemon" not_running
+
+# start with no flags uses the saved settings.
+"$BIN" start >/dev/null
 check "daemon is running after start" running
+check "start uses saved idle threshold" bash -c "'$BIN' status --json | grep -q '\"idleThreshold\" : 240'"
+check "start uses saved distance" bash -c "'$BIN' status --json | grep -q '\"distance\" : 2'"
 check "second start is a no-op" bash -c "'$BIN' start --idle 2 | grep -q 'already running'"
+check "no-op start did not change running config" bash -c "'$BIN' status --json | grep -q '\"idleThreshold\" : 240'"
+
+# Changing a setting while running restarts and applies it.
+"$BIN" config set --idle 1m >/dev/null
+check "config set restarts the daemon" running
+check "live idle change applied" bash -c "'$BIN' status --json | grep -q '\"idleThreshold\" : 60'"
+check "live change preserves distance" bash -c "'$BIN' status --json | grep -q '\"distance\" : 2'"
+check "config file updated" config_has idleThreshold 60
+
+"$BIN" stop >/dev/null
+check "daemon stopped" not_running
+check "config survives stop" bash -c "test -f '$STATE/config.json'"
+
+# Short threshold for the actual nudge behavior.
+"$BIN" start --idle 2 --distance 1 >/dev/null
+check "short idle threshold saved" config_has idleThreshold 2
 
 # A mouse that is actively being used will (correctly) prevent the nudge. Sample
 # the cursor so that this is reported as a skip instead of a false failure.
@@ -105,6 +145,7 @@ fi
 check "daemon stopped" not_running
 check "pid file removed" bash -c "test ! -e '$STATE/daemon.json'"
 check "state file removed" bash -c "test ! -e '$STATE/state.json'"
+check "config kept after stop" bash -c "test -f '$STATE/config.json'"
 check "stop is idempotent" bash -c "'$BIN' stop | grep -q 'not running'"
 
 if [ "$FAILED" -ne 0 ]; then

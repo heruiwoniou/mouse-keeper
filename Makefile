@@ -1,9 +1,18 @@
 PREFIX ?= $(HOME)/.local
 
-.PHONY: build test install uninstall clean
+.PHONY: build app run-app dmg test install uninstall clean
 
 build:
 	swift build -c release
+
+app: build
+	./scripts/build-app.sh
+
+run-app: app
+	open dist/mouse-keeper.app
+
+dmg: build
+	./scripts/build-dmg.sh
 
 test: build
 	bash tests/smoke.sh
@@ -16,3 +25,4 @@ uninstall:
 
 clean:
 	swift package clean
+	rm -rf build dist
