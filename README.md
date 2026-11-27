@@ -23,6 +23,8 @@ macOS 上的“鼠标保活”小工具。启动后运行一个后台 daemon：�
   - 退出 App
 - 屏幕锁定或按住鼠标键（拖拽中）时自动跳过，不打断操作。
 - 如果用户恰好在 nudge 期间移动了鼠标，工具不会把光标拉回去。
+- 菜单栏 App 获得「辅助功能」授权后，会在每次 nudge 后补发一个零位移
+  `mouseMoved` 事件来重置系统空闲计时器；即使 daemon 本身没有该权限也能生效。
 
 ## 要求
 
@@ -75,7 +77,7 @@ APP_DIR=/Applications ./install.sh  # App 安装到 /Applications
 make dmg
 # 或
 ./scripts/build-dmg.sh
-# 生成 dist/mouse-keeper-0.1.0.dmg
+# 生成 dist/mouse-keeper-0.1.1.dmg
 ```
 
 打开 DMG 后，把 `mouse-keeper.app` 拖到旁边的 `Applications`（应用程序）文件夹，
@@ -156,7 +158,8 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 ## 菜单栏 App 与 CLI 的接口（低耦合）
 
 `Sources/MouseKeeperBar` **不依赖** `MouseKeeperCore`，也不直接读写 daemon 文件。
-它只做两件事：执行 `mouse-keeper` 命令，解码 `status --json`。
+它通过 CLI 控制 daemon、解码 `status --json`；权限和活动事件只使用系统 API：
+检查/申请 App 自己的辅助功能权限，并在需要时发送一个零位移 `mouseMoved` 事件。
 
 | 菜单动作 | 调用 |
 | --- | --- |
@@ -164,7 +167,9 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 | 启动 / 停止 | `mouse-keeper start` / `mouse-keeper stop` |
 | 设置空闲时间 | `mouse-keeper config set --idle 5m` |
 | 设置移动幅度 | `mouse-keeper config set --distance 1` |
-| 申请辅助功能权限 | `mouse-keeper permission` |
+| 申请辅助功能权限 | App 自身的 `AXIsProcessTrustedWithOptions` |
+| 补发活动事件 | App 自身的 `CGEvent(.mouseMoved)`（daemon 未授权时） |
+| 重置 App 授权 | `tccutil reset Accessibility <bundle-id>` |
 | 打开辅助功能设置 | `x-apple.systempreferences:...Privacy_Accessibility` |
 
 `status --json` 关键字段：
@@ -180,6 +185,7 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
   "lastNudgeAt": "2026-11-27T01:14:22Z",
   "nudgeCount": 2,
   "accessibilityTrusted": true,
+  "daemonAccessibilityTrusted": false,
   "logFile": "/Users/me/Library/Application Support/mouse-keeper/mouse-keeper.log",
   "stateDirectory": "/Users/me/Library/Application Support/mouse-keeper"
 }
@@ -187,37 +193,55 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 
 - `config` 永远存在，来自 `config.json`，即使 daemon 停止也可用于菜单勾选。
 - `running` 决定显示启动还是停止。
+- `accessibilityTrusted` 是当前 `status` CLI 进程的实时检查结果；
+  `daemonAccessibilityTrusted` 是运行中 daemon 自己记录的权限状态。
+  App 还会用 `AXIsProcessTrusted()` 检查自身；App 已授权时会在每次 nudge
+  后补发零位移事件，所以 daemon 的权限为 `false` 也不影响重置空闲计时器。
 - `status` 在未运行时退出码为 `3`，请解析 JSON，不要把退出码 3 当成错误。
 - `config set` 在 daemon 运行时会自动重启它以立即生效；命令返回后重新拉取一次
   `status --json` 即可。
 - 所有变更命令成功返回 `0`，参数错误返回 `2`。
 - 自动化测试可设置 `MOUSE_KEEPER_STATE_DIR=/tmp/...` 隔离状态，不会影响真实配置。
-- 菜单栏 App 作为父进程启动 daemon 时，macOS 可能把辅助功能授权归因到 App
-  本身；此时从 App 菜单里点击“辅助功能：未授权，点击申请…”即可。
+- 菜单栏 App 与 daemon 是两个可执行文件，TCC 按可执行文件分别记录。
+  App 菜单里的“申请”给 **App** 授权；App 会在每次 nudge 后补发活动事件，
+  所以不需要再单独给 daemon 授权（只用 CLI 时除外）。
 
 ## 权限（安装时自动申请）
 
 光标移动本身**不需要**任何权限，所以 `start` 之后立刻就能看到效果。
 
 但如果你希望 macOS 或聊天/会议软件把这次移动识别为“用户活动”（例如保持在线状态、
-重置系统空闲计时器），需要授予「辅助功能」权限。`install.sh` 会自动执行
-`mouse-keeper permission` 发起系统授权提示；如果没有弹出提示，到：
+重置系统空闲计时器），需要授予「辅助功能」权限。按使用方式选择一种即可：
+
+- **只用 CLI**：给运行命令的终端 App 授权，或直接把
+  `~/.local/bin/mouse-keeper` 加进辅助功能列表；然后执行
+  `mouse-keeper restart` 让 daemon 重新检查权限。
+- **用菜单栏 App**：在 App 菜单里点击“辅助功能：未授权，点击申请…”，
+  给 **mouse-keeper.app** 授权即可。App 获得授权后，会在每次 nudge 后自己
+  补发一个零位移 `mouseMoved` 事件来重置系统空闲计时器；这不需要 daemon
+  自己也有权限，也不需要重启 daemon。菜单会显示
+  “辅助功能：已授权（App 代发活动事件）”。
+
+`install.sh` 会自动执行 `mouse-keeper permission` 发起授权提示；如果没有弹出，到：
 
 **系统设置 → 隐私与安全性 → 辅助功能**
 
 打开运行安装脚本的终端 App（或直接把 `~/.local/bin/mouse-keeper` 加进去）。
 之后可执行 `mouse-keeper restart` 让它立即生效。
 
-菜单栏 App 也可能需要单独的授权（TCC 按 App 身份记录）。如果菜单显示
-“辅助功能：未授权”：
+如果菜单显示“辅助功能：未授权”：
 
 1. 点击菜单里的“辅助功能：未授权，点击申请…”；
 2. 如果系统没有弹窗，点击“打开辅助功能设置…”；
-3. 在列表中找到 **mouse-keeper** 并打开开关；
+3. 在列表中找到 **mouse-keeper** 并为它打开开关；
 4. 重新打开 App 或点击“重新加载状态”。
 
 未授权时工具仍会移动光标（通过 `CGWarpMouseCursorPosition`），只是系统 HID
 空闲时间不一定会被重置。`status` 和 App 菜单都会显示当前权限状态。
+
+> 本项目使用 ad-hoc 签名。重新编译或覆盖安装 App 后，macOS 可能把旧授权视为
+> 失效；如果列表里已经勾选但菜单仍显示未授权，点菜单里的
+> “重置授权并重新申请…”，再在系统设置里重新打开开关即可。
 
 ### 手动添加权限
 
@@ -230,9 +254,11 @@ mouse-keeper doctor                # 路径 / 权限 / 运行状态诊断
 3. 也可以只给本工具授权：点 `+`，在文件选择框按 `Cmd+Shift+G`，输入
    `~/.local/bin/mouse-keeper` 并回车，然后打开；或在 Finder 中按
    `Cmd+Shift+.` 显示隐藏文件，进入 `~/.local/bin` 把 `mouse-keeper` 拖进列表。
-4. 菜单栏 App 同理：在 `~/Applications` 中选择 `mouse-keeper.app` 加入列表。
-5. 完全退出终端（`Cmd+Q`）再重新打开，让权限生效。
-6. 重启 daemon 并确认：
+4. 菜单栏 App 同理：在 `~/Applications`（`install.sh`）或 `/Applications`（DMG）
+   中选择 `mouse-keeper.app` 加入列表。App 授权后会在 nudge 后代发活动事件，
+   daemon 自身不需要再单独授权。
+5. 完全退出终端（`Cmd+Q`）再重新打开，让终端权限生效。
+6. 如果只用 CLI，重启 daemon 并确认：
 
 ```sh
 mouse-keeper restart
@@ -245,6 +271,8 @@ mouse-keeper doctor     # 当前命令进程的权限状态
 - 从终端启动的 daemon 通常继承终端 App 的授权，**授权终端即可**，最省事。
 - 通过菜单栏 App 启动时，建议给 `mouse-keeper.app` 授权，最省事。
 - 通过 launchd、SSH 等方式启动时，建议直接给 `mouse-keeper` 二进制授权。
+- 菜单栏 App 与 daemon 权限是分开的：App 已授权时，`status` 里的
+  `daemonAccessibilityTrusted` 仍可能是 `false`，但 App 会代发活动事件。
 - 重新编译或覆盖安装后，针对二进制/App 本身的授权可能失效；在列表里删除条目后
   重新添加即可。
 - macOS 有时会隔一段时间再次弹窗确认，点击 **允许** 即可。
@@ -332,7 +360,7 @@ make build     # swift build -c release（CLI + 菜单栏 App）
 make test      # 构建并运行 CLI 端到端 smoke test
 make app       # 生成 dist/mouse-keeper.app（开发用，内嵌指向 .build CLI 的软链接）
 make run-app   # make app 后打开 dist/mouse-keeper.app
-make dmg       # 生成自包含的 dist/mouse-keeper-0.1.0.dmg
+make dmg       # 生成自包含的 dist/mouse-keeper-0.1.1.dmg
 ```
 
 图标是脚本绘制的，可随时重新生成：

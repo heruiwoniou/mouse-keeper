@@ -13,6 +13,7 @@ struct StatusSnapshot: Decodable, Sendable {
     var lastNudgeAt: Date?
     var nudgeCount: Int?
     var accessibilityTrusted: Bool?
+    var daemonAccessibilityTrusted: Bool?
     var note: String?
     var logFile: String?
     var stateDirectory: String?

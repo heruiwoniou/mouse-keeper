@@ -191,8 +191,8 @@ old_idle=""
 old_distance=""
 if [ -x "$INSTALLED" ] && old_status="$("$INSTALLED" status --json 2>/dev/null)"; then
     was_running=1
-    old_idle="$(printf '%s\n' "$old_status" | sed -n 's/.*"idleThreshold" : \([0-9.]*\).*/\1/p')"
-    old_distance="$(printf '%s\n' "$old_status" | sed -n 's/.*"distance" : \([0-9.]*\).*/\1/p')"
+    old_idle="$(printf '%s\n' "$old_status" | sed -n 's/.*"idleThreshold" : \([0-9.]*\).*/\1/p' | head -n 1)"
+    old_distance="$(printf '%s\n' "$old_status" | sed -n 's/.*"distance" : \([0-9.]*\).*/\1/p' | head -n 1)"
 fi
 
 echo "==> installing to $INSTALLED"

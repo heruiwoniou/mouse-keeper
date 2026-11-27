@@ -1,4 +1,6 @@
 import AppKit
+import ApplicationServices
+import CoreGraphics
 
 @MainActor
 final class StatusController: NSObject {
@@ -17,6 +19,8 @@ final class StatusController: NSObject {
     private var refreshInFlight = false
     private var refreshAgain = false
     private var started = false
+    private var lastObservedNudgeCount: Int?
+    private var lastObservedNudgeAt: Date?
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(
@@ -173,22 +177,43 @@ final class StatusController: NSObject {
     }
 
     private func addPermissionItems(_ current: StatusSnapshot) {
-        switch current.accessibilityTrusted {
-        case true?:
-            menu.addItem(infoItem("辅助功能：已授权"))
-        case false?:
-            menu.addItem(actionItem(
-                "辅助功能：未授权，点击申请…",
-                #selector(requestPermission)
-            ))
-            menu.addItem(actionItem(
-                "打开辅助功能设置…",
-                #selector(openAccessibilitySettings)
-            ))
-            menu.addItem(infoItem("未授权时光标仍会移动，系统空闲可能不重置"))
-        case nil:
-            menu.addItem(infoItem("辅助功能：未知"))
+        // Accessibility is granted per executable. The user usually grants the
+        // menu bar app, while the detached daemon is a different executable and
+        // may still report false. The app therefore checks its own permission
+        // and, when it is trusted, posts an activity event after each nudge.
+        let appTrusted = AXIsProcessTrusted()
+        let cliTrusted = current.accessibilityTrusted ?? false
+        let daemonTrusted = current.daemonAccessibilityTrusted ?? false
+        let serviceTrusted = cliTrusted || daemonTrusted
+
+        if appTrusted {
+            if current.running, !serviceTrusted {
+                menu.addItem(infoItem("辅助功能：已授权（App 代发活动事件）"))
+            } else {
+                menu.addItem(infoItem("辅助功能：已授权"))
+            }
+            return
         }
+
+        if serviceTrusted {
+            menu.addItem(infoItem("辅助功能：已授权（daemon）"))
+            return
+        }
+
+        menu.addItem(actionItem(
+            "辅助功能：未授权，点击申请…",
+            #selector(requestPermission)
+        ))
+        menu.addItem(actionItem(
+            "打开辅助功能设置…",
+            #selector(openAccessibilitySettings)
+        ))
+        menu.addItem(actionItem(
+            "重置授权并重新申请…",
+            #selector(resetPermission)
+        ))
+        menu.addItem(infoItem("未授权时光标仍会移动，系统空闲可能不重置"))
+        menu.addItem(infoItem("如果列表里已勾选但仍显示未授权，先重置"))
     }
 
     private func idleItem(current: Double) -> NSMenuItem {
@@ -365,7 +390,37 @@ final class StatusController: NSObject {
     }
 
     @objc private func requestPermission() {
-        runAction(["permission"])
+        let key = "AXTrustedCheckOptionPrompt"
+        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        requestRefresh(force: true)
+    }
+
+    /// Ad-hoc signatures change on every rebuild, so macOS can keep an old,
+    /// checked TCC entry that no longer matches the app. Reset it and ask again.
+    @objc private func resetPermission() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "重置辅助功能授权？"
+        alert.informativeText = "这会从系统设置中移除 mouse-keeper 的旧授权，"
+            + "然后重新发起申请。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "重置并申请")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        process.arguments = [
+            "reset", "Accessibility",
+            Bundle.main.bundleIdentifier ?? "com.heruiwoniou.mouse-keeper",
+        ]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+        process.waitUntilExit()
+
+        requestPermission()
+        openAccessibilitySettings()
     }
 
     @objc private func openAccessibilitySettings() {
@@ -531,6 +586,7 @@ final class StatusController: NSObject {
     private func apply(_ outcome: StatusFetch) {
         switch outcome {
         case .success(let value):
+            maybePostActivityEvent(for: value)
             snapshot = value
             lastError = nil
         case .failure(let message):
@@ -540,6 +596,53 @@ final class StatusController: NSObject {
             lastError = "未找到 mouse-keeper 命令"
         }
         updateStatusItem()
+    }
+
+    /// The daemon can only post a real mouse event when its own executable has
+    /// Accessibility permission. When the user granted the menu bar app instead,
+    /// the app supplies that event: a zero-delta `.mouseMoved` at the current
+    /// position resets macOS' idle timer without moving the cursor.
+    private func maybePostActivityEvent(for value: StatusSnapshot) {
+        guard value.running else {
+            lastObservedNudgeCount = nil
+            lastObservedNudgeAt = nil
+            return
+        }
+
+        let count = value.nudgeCount
+        let nudgeAt = value.lastNudgeAt
+        let isNewNudge: Bool
+        if let count, let previous = lastObservedNudgeCount {
+            isNewNudge = count > previous
+        } else if let nudgeAt, let previous = lastObservedNudgeAt {
+            isNewNudge = nudgeAt > previous
+        } else {
+            isNewNudge = false
+        }
+        lastObservedNudgeCount = count
+        lastObservedNudgeAt = nudgeAt
+
+        guard isNewNudge else { return }
+        // If the daemon itself is trusted it already posted a real event.
+        guard value.daemonAccessibilityTrusted != true else { return }
+        guard AXIsProcessTrusted() else { return }
+        postActivityEvent()
+    }
+
+    private func postActivityEvent() {
+        guard let location = CGEvent(source: nil)?.location else { return }
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let event = CGEvent(
+            mouseEventSource: source,
+            mouseType: .mouseMoved,
+            mouseCursorPosition: location,
+            mouseButton: .left
+        ) else {
+            return
+        }
+        event.setIntegerValueField(.mouseEventDeltaX, value: 0)
+        event.setIntegerValueField(.mouseEventDeltaY, value: 0)
+        event.post(tap: .cghidEventTap)
     }
 
     private func updateStatusItem() {

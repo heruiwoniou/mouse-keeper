@@ -3,7 +3,7 @@ import Foundation
 import MouseKeeperCore
 
 public enum CLI {
-    public static let version = "0.1.0"
+    public static let version = "0.1.1"
     private static let binaryName = "mouse-keeper"
 
     public static func run(arguments: [String]) -> Int32 {
@@ -132,8 +132,8 @@ public enum CLI {
         print("  nudge distance: \(formatNumber(record.distance)) pt")
         print("  log: \(AppPaths.logFile.path)")
 
-        let trusted = RuntimeStateFile.read()?.accessibilityTrusted
-            ?? Mouse.accessibilityTrusted()
+        let daemonTrusted = RuntimeStateFile.read()?.accessibilityTrusted
+        let trusted = Mouse.accessibilityTrusted() || (daemonTrusted ?? false)
         if !trusted {
             print("")
             print("note: Accessibility access is not granted. The cursor will still move,")
@@ -475,6 +475,13 @@ public enum CLI {
             idleSeconds = nil
         }
 
+        // The daemon records the permission state it observed. A daemon started
+        // before the user granted Accessibility keeps reporting false until it
+        // is restarted, so also ask the current CLI process, which is fresh on
+        // every status call. The app combines both values.
+        let currentAccessibility = Mouse.accessibilityTrusted()
+        let daemonAccessibility = state?.accessibilityTrusted
+
         let report = StatusReport(
             schemaVersion: 1,
             running: running,
@@ -497,8 +504,8 @@ public enum CLI {
             lastActivityAt: running ? state?.lastActivityAt : nil,
             lastNudgeAt: running ? state?.lastNudgeAt : nil,
             nudgeCount: running ? state?.nudgeCount : nil,
-            accessibilityTrusted: state?.accessibilityTrusted
-                ?? Mouse.accessibilityTrusted(),
+            accessibilityTrusted: currentAccessibility,
+            daemonAccessibilityTrusted: daemonAccessibility,
             note: running ? state?.note : nil,
             logFile: AppPaths.logFile.path,
             stateDirectory: AppPaths.stateDirectory.path
@@ -543,6 +550,12 @@ public enum CLI {
             }
             if let trusted = report.accessibilityTrusted {
                 print("  accessibility: \(trusted ? "granted" : "not granted")")
+            }
+            if let daemonTrusted = report.daemonAccessibilityTrusted {
+                print(
+                    "  daemon accessibility: "
+                        + "\(daemonTrusted ? "granted" : "not granted")"
+                )
             }
             if let note = report.note {
                 print("  note: \(note)")
@@ -620,6 +633,12 @@ public enum CLI {
         }
         print("  lock held: \(DaemonLock.isHeld() ? "yes" : "no")")
         print("  accessibility: \(Mouse.accessibilityTrusted() ? "granted" : "not granted")")
+        if let daemonTrusted = RuntimeStateFile.read()?.accessibilityTrusted {
+            print(
+                "  daemon accessibility: "
+                    + "\(daemonTrusted ? "granted" : "not granted")"
+            )
+        }
         print("  screen locked: \(Mouse.screenLocked() ? "yes" : "no")")
         return 0
     }
@@ -741,6 +760,7 @@ public enum CLI {
         var lastNudgeAt: Date?
         var nudgeCount: Int?
         var accessibilityTrusted: Bool?
+        var daemonAccessibilityTrusted: Bool?
         var note: String?
         var logFile: String
         var stateDirectory: String
