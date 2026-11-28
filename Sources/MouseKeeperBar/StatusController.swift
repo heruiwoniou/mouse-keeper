@@ -38,7 +38,9 @@ final class StatusController: NSObject {
             button.action = #selector(statusItemClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.setAccessibilityLabel("Mouse Keeper")
-            button.setAccessibilityValue("未连接")
+            button.setAccessibilityValue(
+                L10n.string("status.accessibility.offline")
+            )
         }
     }
 
@@ -90,27 +92,34 @@ final class StatusController: NSObject {
         menu.removeAllItems()
 
         guard cliURL != nil else {
-            menu.addItem(infoItem("未找到 mouse-keeper 命令"))
-            menu.addItem(infoItem("请重新安装 App，或选择 mouse-keeper 命令"))
+            menu.addItem(infoItem(L10n.string("cli.missing")))
+            menu.addItem(infoItem(L10n.string("cli.missing.help")))
             menu.addItem(.separator())
             menu.addItem(actionItem(
-                "选择 mouse-keeper 命令…",
+                L10n.string("cli.choose"),
                 #selector(chooseCLI)
             ))
             menu.addItem(.separator())
-            menu.addItem(actionItem("退出 Mouse Keeper", #selector(quit)))
+            menu.addItem(actionItem(
+                L10n.string("app.quit"),
+                #selector(quit)
+            ))
             return
         }
 
         if let current = snapshot {
             addStatusSection(current)
             if let lastError {
-                menu.addItem(infoItem("状态刷新失败：\(shorten(lastError))"))
+                menu.addItem(infoItem(
+                    L10n.format("status.refresh.failed", shorten(lastError))
+                ))
             }
 
             menu.addItem(.separator())
             menu.addItem(actionItem(
-                current.running ? "停止" : "启动",
+                current.running
+                    ? L10n.string("menu.stop")
+                    : L10n.string("menu.start"),
                 current.running
                     ? #selector(stopDaemon)
                     : #selector(startDaemon)
@@ -127,65 +136,87 @@ final class StatusController: NSObject {
             menu.addItem(.separator())
             menu.addItem(moreItem(current))
         } else if let lastError {
-            menu.addItem(infoItem("无法读取 Mouse Keeper 状态"))
+            menu.addItem(infoItem(L10n.string("status.unavailable")))
             menu.addItem(infoItem(shorten(lastError)))
             menu.addItem(.separator())
-            menu.addItem(actionItem("重新加载", #selector(refreshNow)))
             menu.addItem(actionItem(
-                "选择 mouse-keeper 命令…",
+                L10n.string("menu.reload"),
+                #selector(refreshNow)
+            ))
+            menu.addItem(actionItem(
+                L10n.string("cli.choose"),
                 #selector(chooseCLI)
             ))
         } else {
-            menu.addItem(infoItem("正在读取 Mouse Keeper 状态…"))
+            menu.addItem(infoItem(L10n.string("status.loading")))
             menu.addItem(.separator())
-            menu.addItem(actionItem("重新加载", #selector(refreshNow)))
             menu.addItem(actionItem(
-                "选择 mouse-keeper 命令…",
+                L10n.string("menu.reload"),
+                #selector(refreshNow)
+            ))
+            menu.addItem(actionItem(
+                L10n.string("cli.choose"),
                 #selector(chooseCLI)
             ))
         }
 
         menu.addItem(.separator())
-        menu.addItem(actionItem("退出 Mouse Keeper", #selector(quit)))
+        menu.addItem(actionItem(
+            L10n.string("app.quit"),
+            #selector(quit)
+        ))
     }
 
     private func addStatusSection(_ current: StatusSnapshot) {
         let quiet = current.running && current.quietActive == true
-        let stateText = quiet ? "静默中" : (current.running ? "运行中" : "已停止")
-        menu.addItem(infoItem("Mouse Keeper · \(stateText)"))
+        let stateText = quiet
+            ? L10n.string("status.state.quiet")
+            : (current.running
+                ? L10n.string("status.state.running")
+                : L10n.string("status.state.stopped"))
+        menu.addItem(infoItem(L10n.format("status.header", stateText)))
 
         if current.running {
             if quiet, let window = quietWindow(current) {
-                menu.addItem(infoItem(
-                    "静默中 · 已 nudge \(current.nudgeCount ?? 0) 次"
-                ))
-                menu.addItem(infoItem(
-                    "时段 \(window.displayText) · \(window.end) 恢复"
-                ))
+                menu.addItem(infoItem(L10n.format(
+                    "status.quiet.nudges",
+                    current.nudgeCount ?? 0
+                )))
+                menu.addItem(infoItem(L10n.format(
+                    "status.quiet.window",
+                    window.displayText,
+                    window.end
+                )))
             } else {
                 let idle = current.idleSeconds.map(durationText) ?? "—"
-                menu.addItem(infoItem(
-                    "空闲 \(idle) · 已 nudge \(current.nudgeCount ?? 0) 次"
-                ))
+                menu.addItem(infoItem(L10n.format(
+                    "status.idle.nudges",
+                    idle,
+                    current.nudgeCount ?? 0
+                )))
             }
             if let lastNudge = current.lastNudgeAt {
-                menu.addItem(infoItem(
-                    "上次 nudge：\(relativeText(lastNudge))"
-                ))
+                menu.addItem(infoItem(L10n.format(
+                    "status.lastNudge",
+                    relativeText(lastNudge)
+                )))
             } else {
-                menu.addItem(infoItem("上次 nudge：从未"))
+                menu.addItem(infoItem(
+                    L10n.string("status.lastNudge.never")
+                ))
             }
             if let note = current.note,
                let text = noteText(note),
                !(quiet && note == "quiet hours")
             {
-                menu.addItem(infoItem("暂停：\(text)"))
+                menu.addItem(infoItem(L10n.format("status.pause", text)))
             }
         } else {
-            menu.addItem(infoItem(
-                "空闲 \(durationText(current.config.idleThreshold)) · "
-                    + "移动 \(numberText(current.config.distance)) pt"
-            ))
+            menu.addItem(infoItem(L10n.format(
+                "status.idle.distance",
+                durationText(current.config.idleThreshold),
+                numberText(current.config.distance)
+            )))
         }
     }
 
@@ -201,47 +232,55 @@ final class StatusController: NSObject {
 
         if appTrusted {
             if current.running, !serviceTrusted {
-                menu.addItem(infoItem("辅助功能：已授权（App 代发活动事件）"))
+                menu.addItem(infoItem(
+                    L10n.string("permission.granted.appEvents")
+                ))
             } else {
-                menu.addItem(infoItem("辅助功能：已授权"))
+                menu.addItem(infoItem(L10n.string("permission.granted")))
             }
             return
         }
 
         if serviceTrusted {
-            menu.addItem(infoItem("辅助功能：已授权（daemon）"))
+            menu.addItem(infoItem(
+                L10n.string("permission.granted.daemon")
+            ))
             return
         }
 
         menu.addItem(actionItem(
-            "辅助功能：未授权，点击申请…",
+            L10n.string("permission.request"),
             #selector(requestPermission)
         ))
         menu.addItem(actionItem(
-            "打开辅助功能设置…",
+            L10n.string("permission.openSettings"),
             #selector(openAccessibilitySettings)
         ))
         menu.addItem(actionItem(
-            "重置授权并重新申请…",
+            L10n.string("permission.reset"),
             #selector(resetPermission)
         ))
-        menu.addItem(infoItem("未授权时光标仍会移动，系统空闲可能不重置"))
-        menu.addItem(infoItem("如果列表里已勾选但仍显示未授权，先重置"))
+        menu.addItem(infoItem(
+            L10n.string("permission.note.cursorMoves")
+        ))
+        menu.addItem(infoItem(
+            L10n.string("permission.note.reset")
+        ))
     }
 
     private func idleItem(current: Double) -> NSMenuItem {
         let presets: [(String, Double)] = [
-            ("1 分钟", 60),
-            ("3 分钟", 180),
-            ("5 分钟", 300),
-            ("10 分钟", 600),
-            ("15 分钟", 900),
-            ("30 分钟", 1800),
-            ("1 小时", 3600),
+            (L10n.format("idle.preset.minutes", 1), 60),
+            (L10n.format("idle.preset.minutes", 3), 180),
+            (L10n.format("idle.preset.minutes", 5), 300),
+            (L10n.format("idle.preset.minutes", 10), 600),
+            (L10n.format("idle.preset.minutes", 15), 900),
+            (L10n.format("idle.preset.minutes", 30), 1800),
+            (L10n.format("idle.preset.hours", 1), 3600),
         ]
 
         let item = NSMenuItem(
-            title: "空闲时间：\(durationText(current))",
+            title: L10n.format("idle.menu", durationText(current)),
             action: nil,
             keyEquivalent: ""
         )
@@ -249,7 +288,9 @@ final class StatusController: NSObject {
         submenu.autoenablesItems = false
 
         if !presets.contains(where: { abs($0.1 - current) < 0.5 }) {
-            submenu.addItem(infoItem("当前：\(durationText(current))"))
+            submenu.addItem(infoItem(
+                L10n.format("common.current", durationText(current))
+            ))
             submenu.addItem(.separator())
         }
 
@@ -278,7 +319,10 @@ final class StatusController: NSObject {
         ]
 
         let item = NSMenuItem(
-            title: "移动幅度：\(numberText(current)) pt",
+            title: L10n.format(
+                "distance.menu",
+                numberText(current)
+            ),
             action: nil,
             keyEquivalent: ""
         )
@@ -286,7 +330,9 @@ final class StatusController: NSObject {
         submenu.autoenablesItems = false
 
         if !presets.contains(where: { abs($0.1 - current) < 0.5 }) {
-            submenu.addItem(infoItem("当前：\(numberText(current)) pt"))
+            submenu.addItem(infoItem(
+                L10n.format("distance.current", numberText(current))
+            ))
             submenu.addItem(.separator())
         }
 
@@ -309,7 +355,10 @@ final class StatusController: NSObject {
     private func quietItem(current: StatusSnapshot) -> NSMenuItem {
         let window = quietWindow(current)
         let item = NSMenuItem(
-            title: "静默时段：\(window?.displayText ?? "关闭")",
+            title: L10n.format(
+                "quiet.menu",
+                window?.displayText ?? L10n.string("quiet.off")
+            ),
             action: nil,
             keyEquivalent: ""
         )
@@ -317,7 +366,7 @@ final class StatusController: NSObject {
         submenu.autoenablesItems = false
 
         let off = actionItem(
-            "关闭",
+            L10n.string("quiet.off"),
             #selector(setQuietPreset(_:)),
             representedObject: "off"
         )
@@ -347,12 +396,14 @@ final class StatusController: NSObject {
 
         if let window, !presets.contains(where: { quietMatches(window, raw: $0.1) }) {
             submenu.addItem(.separator())
-            submenu.addItem(infoItem("当前：\(window.displayText)"))
+            submenu.addItem(infoItem(
+                L10n.format("common.current", window.displayText)
+            ))
         }
 
         submenu.addItem(.separator())
         submenu.addItem(actionItem(
-            "自定义…",
+            L10n.string("quiet.custom"),
             #selector(customQuietHours)
         ))
 
@@ -374,14 +425,17 @@ final class StatusController: NSObject {
 
     private func moreItem(_ current: StatusSnapshot) -> NSMenuItem {
         let item = NSMenuItem(
-            title: "更多",
+            title: L10n.string("menu.more"),
             action: nil,
             keyEquivalent: ""
         )
         let submenu = NSMenu()
         submenu.autoenablesItems = false
 
-        let logItem = actionItem("打开日志", #selector(openLog))
+        let logItem = actionItem(
+            L10n.string("menu.openLog"),
+            #selector(openLog)
+        )
         if let path = current.logFile,
            !FileManager.default.fileExists(atPath: path)
         {
@@ -390,7 +444,7 @@ final class StatusController: NSObject {
         submenu.addItem(logItem)
 
         let folderItem = actionItem(
-            "打开状态文件夹",
+            L10n.string("menu.openStateFolder"),
             #selector(openStateFolder)
         )
         if let path = current.stateDirectory,
@@ -402,10 +456,13 @@ final class StatusController: NSObject {
 
         submenu.addItem(.separator())
         submenu.addItem(actionItem(
-            "选择 mouse-keeper 命令…",
+            L10n.string("cli.choose"),
             #selector(chooseCLI)
         ))
-        submenu.addItem(actionItem("重新加载状态", #selector(refreshNow)))
+        submenu.addItem(actionItem(
+            L10n.string("menu.reloadStatus"),
+            #selector(refreshNow)
+        ))
 
         item.submenu = submenu
         return item
@@ -495,12 +552,11 @@ final class StatusController: NSObject {
     @objc private func resetPermission() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "重置辅助功能授权？"
-        alert.informativeText = "这会从系统设置中移除 Mouse Keeper 的旧授权，"
-            + "然后重新发起申请。"
+        alert.messageText = L10n.string("permission.reset.title")
+        alert.informativeText = L10n.string("permission.reset.message")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "重置并申请")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L10n.string("permission.reset.confirm"))
+        alert.addButton(withTitle: L10n.string("common.cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         let process = Process()
@@ -531,15 +587,15 @@ final class StatusController: NSObject {
     @objc private func openLog() {
         guard let path = snapshot?.logFile else {
             showError(
-                title: "日志路径未知",
-                message: "还没有读取到 daemon 状态，请稍后再试。"
+                title: L10n.string("error.log.unknown.title"),
+                message: L10n.string("error.log.unknown.message")
             )
             return
         }
         guard FileManager.default.fileExists(atPath: path) else {
             showError(
-                title: "日志尚未生成",
-                message: "启动一次 daemon 后再试。"
+                title: L10n.string("error.log.missing.title"),
+                message: L10n.string("error.log.missing.message")
             )
             return
         }
@@ -549,15 +605,15 @@ final class StatusController: NSObject {
     @objc private func openStateFolder() {
         guard let path = snapshot?.stateDirectory else {
             showError(
-                title: "状态目录未知",
-                message: "还没有读取到 daemon 状态，请稍后再试。"
+                title: L10n.string("error.state.unknown.title"),
+                message: L10n.string("error.state.unknown.message")
             )
             return
         }
         guard FileManager.default.fileExists(atPath: path) else {
             showError(
-                title: "状态目录不存在",
-                message: "请先启动一次 Mouse Keeper。"
+                title: L10n.string("error.state.missing.title"),
+                message: L10n.string("error.state.missing.message")
             )
             return
         }
@@ -572,9 +628,9 @@ final class StatusController: NSObject {
         NSApp.activate(ignoringOtherApps: true)
 
         let panel = NSOpenPanel()
-        panel.title = "选择 mouse-keeper 命令"
-        panel.message = "选择 mouse-keeper 可执行文件"
-        panel.prompt = "选择"
+        panel.title = L10n.string("cli.choose.title")
+        panel.message = L10n.string("cli.choose.message")
+        panel.prompt = L10n.string("common.choose")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -595,8 +651,8 @@ final class StatusController: NSObject {
         }
         guard FileManager.default.isExecutableFile(atPath: url.path) else {
             showError(
-                title: "无法使用该文件",
-                message: "请选择一个可执行的 mouse-keeper 命令。"
+                title: L10n.string("error.file.unusable.title"),
+                message: L10n.string("error.file.unusable.message")
             )
             return
         }
@@ -636,9 +692,12 @@ final class StatusController: NSObject {
                         in: .whitespacesAndNewlines
                     )
                     self.showError(
-                        title: "操作失败",
+                        title: L10n.string("error.action.failed.title"),
                         message: text.isEmpty
-                            ? "mouse-keeper 返回 \(result.status)"
+                            ? L10n.format(
+                                "error.cli.exit",
+                                Int32(result.status)
+                            )
                             : text
                     )
                 }
@@ -688,7 +747,7 @@ final class StatusController: NSObject {
             lastError = message
         case .missingCLI:
             snapshot = nil
-            lastError = "未找到 mouse-keeper 命令"
+            lastError = L10n.string("cli.missing")
         }
         updateStatusItem()
     }
@@ -748,24 +807,33 @@ final class StatusController: NSObject {
         button.image = StatusIcon.image(running: running, quiet: quiet)
         button.appearsDisabled = false
         button.setAccessibilityValue(
-            quiet ? "静默中" : (running ? "运行中" : "已停止")
+            quiet
+                ? L10n.string("status.state.quiet")
+                : (running
+                    ? L10n.string("status.state.running")
+                    : L10n.string("status.state.stopped"))
         )
 
         if let lastError {
-            button.toolTip = "Mouse Keeper：\(shorten(lastError))"
+            button.toolTip = L10n.format("tooltip.error", shorten(lastError))
         } else if let snapshot {
             if snapshot.running {
                 if quiet,
                    let window = quietWindow(snapshot)
                 {
-                    button.toolTip = "Mouse Keeper 静默中 · \(window.end) 恢复"
+                    button.toolTip = L10n.format(
+                        "tooltip.quiet",
+                        window.end
+                    )
                 } else {
                     let idle = snapshot.idleSeconds.map(durationText) ?? "—"
-                    button.toolTip = "Mouse Keeper 运行中 · 空闲 \(idle)"
+                    button.toolTip = L10n.format("tooltip.running", idle)
                 }
             } else {
-                button.toolTip = "Mouse Keeper 已停止 · 空闲 "
-                    + "\(durationText(snapshot.config.idleThreshold))"
+                button.toolTip = L10n.format(
+                    "tooltip.stopped",
+                    durationText(snapshot.config.idleThreshold)
+                )
             }
         } else {
             button.toolTip = "Mouse Keeper"
@@ -774,12 +842,14 @@ final class StatusController: NSObject {
 
     private func applyMissingCLI() {
         snapshot = nil
-        lastError = "未找到 mouse-keeper 命令"
+        lastError = L10n.string("cli.missing")
         guard let button = statusItem.button else { return }
         button.image = StatusIcon.image(running: false)
         button.appearsDisabled = false
-        button.toolTip = "Mouse Keeper：未找到命令，请先运行 install.sh"
-        button.setAccessibilityValue("未连接")
+        button.toolTip = L10n.string("tooltip.missingCLI")
+        button.setAccessibilityValue(
+            L10n.string("status.accessibility.offline")
+        )
     }
 
     // MARK: - Presentation
@@ -787,11 +857,10 @@ final class StatusController: NSObject {
     private func showMissingCLI() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "未找到 mouse-keeper 命令"
-        alert.informativeText = "请重新安装 App，"
-            + "或手动选择 mouse-keeper 可执行文件。"
-        alert.addButton(withTitle: "选择命令…")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = L10n.string("cli.missing")
+        alert.informativeText = L10n.string("error.missingCLI.message")
+        alert.addButton(withTitle: L10n.string("cli.choose.button"))
+        alert.addButton(withTitle: L10n.string("common.cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
             chooseCLI()
         }
@@ -803,7 +872,7 @@ final class StatusController: NSObject {
         alert.messageText = title
         alert.informativeText = shorten(message, limit: 2_000)
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "好")
+        alert.addButton(withTitle: L10n.string("common.ok"))
         alert.runModal()
     }
 
@@ -812,10 +881,10 @@ final class StatusController: NSObject {
     private func durationText(_ seconds: Double) -> String {
         let value = max(0, seconds)
         if value < 1 {
-            return "<1s"
+            return L10n.string("duration.lessThanSecond")
         }
         if value < 60 {
-            return "\(Int(value.rounded()))s"
+            return L10n.format("duration.seconds", Int(value.rounded()))
         }
 
         let total = Int(value.rounded())
@@ -823,26 +892,30 @@ final class StatusController: NSObject {
             let minutes = total / 60
             let seconds = total % 60
             return seconds == 0
-                ? "\(minutes) 分钟"
-                : "\(minutes) 分 \(seconds) 秒"
+                ? L10n.format("duration.minutes", minutes)
+                : L10n.format(
+                    "duration.minutesSeconds",
+                    minutes,
+                    seconds
+                )
         }
 
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         return minutes == 0
-            ? "\(hours) 小时"
-            : "\(hours) 小时 \(minutes) 分"
+            ? L10n.format("duration.hours", hours)
+            : L10n.format("duration.hoursMinutes", hours, minutes)
     }
 
     private func relativeText(_ date: Date) -> String {
         let delta = max(0, Date().timeIntervalSince(date))
         if delta < 5 {
-            return "刚刚"
+            return L10n.string("relative.justNow")
         }
         if delta < 60 {
-            return "\(Int(delta))s 前"
+            return L10n.format("relative.secondsAgo", Int(delta))
         }
-        return "\(durationText(delta))前"
+        return L10n.format("relative.ago", durationText(delta))
     }
 
     private func numberText(_ value: Double) -> String {
@@ -855,13 +928,13 @@ final class StatusController: NSObject {
     private func noteText(_ note: String) -> String? {
         switch note {
         case "screen locked":
-            return "屏幕已锁定"
+            return L10n.string("note.screenLocked")
         case "display asleep":
-            return "屏幕已休眠"
+            return L10n.string("note.displayAsleep")
         case "quiet hours":
-            return "静默时段"
+            return L10n.string("note.quietHours")
         case "mouse button held":
-            return "鼠标按键按住中"
+            return L10n.string("note.mouseButtonHeld")
         default:
             return note.isEmpty ? nil : note
         }

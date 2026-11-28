@@ -1,4 +1,5 @@
 /* Mouse Keeper — English UI strings. */
+
 "app.name" = "Mouse Keeper";
 
 /* Quiet hours */
@@ -17,3 +18,106 @@
 "quiet.prompt.error.range" = "Hour 00–23, minute 00–59";
 "quiet.prompt.error.incomplete" = "Enter a complete time (HH:mm)";
 "quiet.prompt.error.equal" = "Start and end times must differ";
+
+/* Common */
+"common.cancel" = "Cancel";
+"common.ok" = "OK";
+"common.choose" = "Choose";
+"common.current" = "Current: %@";
+
+/* Status */
+"status.accessibility.offline" = "Not connected";
+"status.header" = "Mouse Keeper · %@";
+"status.state.quiet" = "Quiet hours";
+"status.state.running" = "Running";
+"status.state.stopped" = "Stopped";
+"status.quiet.nudges" = "Quiet · %ld nudges";
+"status.quiet.window" = "Window %@ · resumes at %@";
+"status.idle.nudges" = "Idle %@ · %ld nudges";
+"status.lastNudge" = "Last nudge: %@";
+"status.lastNudge.never" = "Last nudge: never";
+"status.pause" = "Paused: %@";
+"status.idle.distance" = "Idle %@ · Move %@ pt";
+"status.refresh.failed" = "Status refresh failed: %@";
+"status.unavailable" = "Cannot read Mouse Keeper status";
+"status.loading" = "Reading Mouse Keeper status…";
+
+/* Menu */
+"menu.start" = "Start";
+"menu.stop" = "Stop";
+"menu.reload" = "Reload";
+"menu.reloadStatus" = "Reload status";
+"menu.more" = "More";
+"menu.openLog" = "Open log";
+"menu.openStateFolder" = "Open state folder";
+"app.quit" = "Quit Mouse Keeper";
+"idle.menu" = "Idle time: %@";
+"idle.preset.minutes" = "%ld min";
+"idle.preset.hours" = "%ld h";
+"distance.menu" = "Nudge distance: %@ pt";
+"distance.current" = "Current: %@ pt";
+"quiet.menu" = "Quiet hours: %@";
+"quiet.off" = "Off";
+"quiet.custom" = "Custom…";
+
+/* CLI */
+"cli.missing" = "mouse-keeper command not found";
+"cli.missing.help" = "Reinstall the app, or choose the mouse-keeper command.";
+"cli.choose" = "Choose mouse-keeper command…";
+"cli.choose.title" = "Choose mouse-keeper command";
+"cli.choose.message" = "Select the mouse-keeper executable";
+"cli.choose.button" = "Choose command…";
+"cli.error.unreadable" = "Could not read status output";
+"cli.error.unparsable" = "Could not parse status output: %@";
+
+/* Permissions */
+"permission.granted" = "Accessibility: granted";
+"permission.granted.appEvents" = "Accessibility: granted (app posts activity)";
+"permission.granted.daemon" = "Accessibility: granted (daemon)";
+"permission.request" = "Accessibility: not granted, click to request…";
+"permission.openSettings" = "Open Accessibility settings…";
+"permission.reset" = "Reset permission and request again…";
+"permission.note.cursorMoves" = "The cursor still moves without permission, but system idle may not reset";
+"permission.note.reset" = "If it is checked but still shows as not granted, reset first";
+"permission.reset.title" = "Reset Accessibility permission?";
+"permission.reset.message" = "This removes Mouse Keeper's old permission from System Settings and requests it again.";
+"permission.reset.confirm" = "Reset and request";
+
+/* Errors */
+"error.log.unknown.title" = "Log path unknown";
+"error.log.unknown.message" = "The daemon status has not loaded yet. Try again shortly.";
+"error.log.missing.title" = "Log not created yet";
+"error.log.missing.message" = "Start the daemon once and try again.";
+"error.state.unknown.title" = "State folder unknown";
+"error.state.unknown.message" = "The daemon status has not loaded yet. Try again shortly.";
+"error.state.missing.title" = "State folder does not exist";
+"error.state.missing.message" = "Start Mouse Keeper once first.";
+"error.file.unusable.title" = "Cannot use this file";
+"error.file.unusable.message" = "Choose an executable mouse-keeper command.";
+"error.action.failed.title" = "Action failed";
+"error.cli.exit" = "mouse-keeper returned %d";
+"error.missingCLI.message" = "Reinstall the app, or choose the mouse-keeper executable manually.";
+
+/* Tooltips */
+"tooltip.error" = "Mouse Keeper: %@";
+"tooltip.quiet" = "Mouse Keeper quiet · resumes at %@";
+"tooltip.running" = "Mouse Keeper running · idle %@";
+"tooltip.stopped" = "Mouse Keeper stopped · idle %@";
+"tooltip.missingCLI" = "Mouse Keeper: command not found; run install.sh first";
+
+/* Durations */
+"duration.lessThanSecond" = "<1s";
+"duration.seconds" = "%lds";
+"duration.minutes" = "%ld min";
+"duration.minutesSeconds" = "%ld min %ld s";
+"duration.hours" = "%ld h";
+"duration.hoursMinutes" = "%ld h %ld min";
+"relative.justNow" = "just now";
+"relative.secondsAgo" = "%lds ago";
+"relative.ago" = "%@ ago";
+
+/* Notes */
+"note.screenLocked" = "Screen locked";
+"note.displayAsleep" = "Display asleep";
+"note.quietHours" = "Quiet hours";
+"note.mouseButtonHeld" = "Mouse button held";

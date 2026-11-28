@@ -64,7 +64,7 @@ struct CLIClient: Sendable {
             )
         }
         guard let data = result.output.data(using: .utf8) else {
-            return .failure("无法读取状态输出")
+            return .failure(L10n.string("cli.error.unreadable"))
         }
 
         do {
@@ -72,7 +72,9 @@ struct CLIClient: Sendable {
             decoder.dateDecodingStrategy = .iso8601
             return .success(try decoder.decode(StatusSnapshot.self, from: data))
         } catch {
-            return .failure("无法解析状态输出：\(error.localizedDescription)")
+            return .failure(
+                L10n.format("cli.error.unparsable", error.localizedDescription)
+            )
         }
     }
 

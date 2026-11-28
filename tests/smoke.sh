@@ -66,6 +66,7 @@ if command -v swiftc >/dev/null 2>&1; then
 
     QUIET_INPUT_TEST="$TMP_DIR/quiet-time-input-test"
     if swiftc -O \
+        "$ROOT/Sources/MouseKeeperBar/L10n.swift" \
         "$ROOT/Sources/MouseKeeperBar/QuietTime.swift" \
         "$ROOT/Sources/MouseKeeperBar/QuietTimeInput.swift" \
         "$ROOT/tests/quiet-time-input.swift" \
