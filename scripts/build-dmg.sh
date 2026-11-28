@@ -105,6 +105,38 @@ codesign --verify --deep --strict "$APP"
 # The Applications symlink is the drag target inside the mounted DMG.
 ln -s /Applications "$STAGING/Applications"
 
+cat >"$STAGING/INSTALL.txt" <<EOF
+mouse-keeper $VERSION
+
+Install
+  1. Drag Mouse Keeper.app to the Applications folder.
+  2. Open Mouse Keeper.app from Applications.
+  3. If macOS blocks the first launch, right-click the app and choose Open.
+
+Usage
+  - The app lives only in the menu bar; it has no main window or Dock icon.
+  - Click the menu bar icon to start/stop the daemon, change the idle
+    threshold, change the nudge distance, and set quiet hours.
+  - Quiet hours support one HH:mm window per day, for example 23:00-07:00.
+    The daemon does not nudge inside the window, and the icon changes to a
+    crescent moon.
+  - To reset the system idle timer, grant Accessibility to Mouse Keeper.app
+    from the menu ("Accessibility: not granted, click to request..."). The
+    app then posts an activity event after each nudge.
+  - If Accessibility is checked in System Settings but the menu still says
+    it is not granted, use "Reset permission and request again...".
+
+Uninstall
+  1. Click Stop in the menu bar menu.
+  2. Click Quit Mouse Keeper.
+  3. Drag Mouse Keeper.app from Applications to the Trash.
+  4. Optional: delete ~/Library/Application Support/mouse-keeper to remove
+     configuration, state, and logs.
+
+This app embeds the mouse-keeper command line tool; you do not need to run
+install.sh separately.
+EOF
+
 cat >"$STAGING/安装说明.txt" <<EOF
 mouse-keeper $VERSION
 
