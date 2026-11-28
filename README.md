@@ -474,7 +474,7 @@ Resources/zh-Hans.lproj/    # Simplified Chinese UI strings
 scripts/build-app.sh        # assemble and sign the app
 scripts/build-universal.sh  # arm64 + x86_64 binaries
 scripts/build-dmg.sh        # universal, self-contained DMG
-scripts/release.sh          # version bump, test, commit, tag
+scripts/release.sh          # prepare release branch/PR, then tag merged master
 scripts/make-icon.sh        # generate the icon
 install.sh                  # install / permission / app / uninstall
 tests/                      # deterministic, localization, and smoke tests
@@ -487,10 +487,11 @@ localization changes must update both `en` and `zh-Hans`.
 
 ## Releasing
 
-See [docs/RELEASING.md](docs/RELEASING.md). A pushed `X.Y.Z` tag builds the
-universal DMG and publishes a GitHub Release, but only when the matching
-`docs/releases/<version>.md` release note already exists and the tag, CLI
-version, and Info.plist version agree.
+See [docs/RELEASING.md](docs/RELEASING.md). Releases go through a short-lived
+`release/X.Y.Z` branch and a pull request. After it merges, a pushed `X.Y.Z`
+tag builds the universal DMG and publishes a GitHub Release. The tag must point
+at a commit on `master`, and the release note, tag, CLI version, and Info.plist
+version must agree.
 
 ## License
 

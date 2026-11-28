@@ -6,22 +6,39 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/build/universal"
 
 mkdir -p "$OUT"
+rm -f \
+    "$OUT/mouse-keeper-arm64" \
+    "$OUT/mouse-keeper-x86_64" \
+    "$OUT/mouse-keeper-bar-arm64" \
+    "$OUT/mouse-keeper-bar-x86_64"
 
 for arch in arm64 x86_64; do
     echo "==> building $arch"
     swift build -c release --arch "$arch" --product mouse-keeper
     swift build -c release --arch "$arch" --product mouse-keeper-bar
+
+    # SwiftPM reuses one output directory across --arch builds, so copy each
+    # slice before starting the next architecture.
+    bin_path="$(swift build -c release --arch "$arch" --show-bin-path)"
+    cp "$bin_path/mouse-keeper" "$OUT/mouse-keeper-$arch"
+    cp "$bin_path/mouse-keeper-bar" "$OUT/mouse-keeper-bar-$arch"
 done
 
 echo "==> combining slices"
 lipo -create \
-    "$ROOT/.build/arm64-apple-macosx/release/mouse-keeper" \
-    "$ROOT/.build/x86_64-apple-macosx/release/mouse-keeper" \
+    "$OUT/mouse-keeper-arm64" \
+    "$OUT/mouse-keeper-x86_64" \
     -output "$OUT/mouse-keeper"
 lipo -create \
-    "$ROOT/.build/arm64-apple-macosx/release/mouse-keeper-bar" \
-    "$ROOT/.build/x86_64-apple-macosx/release/mouse-keeper-bar" \
+    "$OUT/mouse-keeper-bar-arm64" \
+    "$OUT/mouse-keeper-bar-x86_64" \
     -output "$OUT/mouse-keeper-bar"
+
+rm -f \
+    "$OUT/mouse-keeper-arm64" \
+    "$OUT/mouse-keeper-x86_64" \
+    "$OUT/mouse-keeper-bar-arm64" \
+    "$OUT/mouse-keeper-bar-x86_64"
 
 chmod +x "$OUT/mouse-keeper" "$OUT/mouse-keeper-bar"
 

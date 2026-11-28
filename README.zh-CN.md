@@ -461,7 +461,7 @@ Resources/zh-Hans.lproj/    # 简体中文界面文案
 scripts/build-app.sh        # 组装、签名 .app
 scripts/build-universal.sh  # 生成 arm64 + x86_64 二进制
 scripts/build-dmg.sh        # 生成 Universal、自包含 DMG
-scripts/release.sh          # 版本号、测试、提交、打 tag
+scripts/release.sh          # 准备发布分支/PR，再给合并后的 master 打 tag
 scripts/make-icon.sh        # 由 make-icon.swift 生成 .icns
 install.sh                  # 安装 / 申请权限 / 安装 App / 卸载
 tests/                      # 确定性、本地化、smoke 测试
@@ -474,9 +474,10 @@ tests/                      # 确定性、本地化、smoke 测试
 
 ## 发版
 
-见 [docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md)。推送 `X.Y.Z` tag 后，
-GitHub Actions 会构建 Universal DMG 并发布 GitHub Release；前提是对应版本的
-`docs/releases/<version>.md` 已存在，且 tag、CLI 版本和 Info.plist 版本一致。
+见 [docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md)。发版通过短命的
+`release/X.Y.Z` 分支和 Pull Request 完成；合并后推送 `X.Y.Z` tag，GitHub
+Actions 会构建 Universal DMG 并发布 GitHub Release。tag 必须指向 `master`
+上的提交，且发版文档、tag、CLI 版本和 Info.plist 版本一致。
 
 ## 许可证
 
