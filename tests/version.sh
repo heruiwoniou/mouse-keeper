@@ -14,7 +14,7 @@ if [ "$CLI_VERSION" != "$PLIST_VERSION" ]; then
     exit 1
 fi
 
-if [ -n "${GITHUB_REF_NAME:-}" ]; then
+if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ -n "${GITHUB_REF_NAME:-}" ]; then
     if [ "$GITHUB_REF_NAME" != "$CLI_VERSION" ]; then
         echo "error: tag mismatch: tag=$GITHUB_REF_NAME version=$CLI_VERSION" >&2
         exit 1
