@@ -1,2 +1,19 @@
 /* Mouse Keeper — English UI strings. */
 "app.name" = "Mouse Keeper";
+
+/* Quiet hours */
+"quiet.summary.overnight" = "%@ → next day %@ (overnight)";
+"quiet.summary.sameDay" = "%@ → %@ (same day)";
+"quiet.prompt.title" = "Custom quiet hours";
+"quiet.prompt.message" = "24-hour clock. Enter digits only; the colon is added automatically.\nAn end time earlier than the start crosses midnight.";
+"quiet.prompt.from" = "From";
+"quiet.prompt.to" = "To";
+"quiet.prompt.preview" = "Preview: %@";
+"quiet.prompt.preview.empty" = "Preview: —";
+"quiet.prompt.save" = "Save";
+"quiet.prompt.cancel" = "Cancel";
+"quiet.prompt.error.invalid" = "Enter a valid HH:mm time";
+"quiet.prompt.error.digits" = "Digits only";
+"quiet.prompt.error.range" = "Hour 00–23, minute 00–59";
+"quiet.prompt.error.incomplete" = "Enter a complete time (HH:mm)";
+"quiet.prompt.error.equal" = "Start and end times must differ";

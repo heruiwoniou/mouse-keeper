@@ -101,7 +101,15 @@ struct QuietWindow: Decodable, Equatable, Sendable {
             return "—"
         }
         return startTime > endTime
-            ? "\(startTime.text) → 次日 \(endTime.text)（跨夜）"
-            : "\(startTime.text) → \(endTime.text)（当天）"
+            ? L10n.format(
+                "quiet.summary.overnight",
+                startTime.text,
+                endTime.text
+            )
+            : L10n.format(
+                "quiet.summary.sameDay",
+                startTime.text,
+                endTime.text
+            )
     }
 }

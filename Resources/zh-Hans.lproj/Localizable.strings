@@ -1,2 +1,19 @@
 /* Mouse Keeper — 简体中文界面文案。 */
 "app.name" = "Mouse Keeper";
+
+/* 静默时段 */
+"quiet.summary.overnight" = "%@ → 次日 %@（跨夜）";
+"quiet.summary.sameDay" = "%@ → %@（当天）";
+"quiet.prompt.title" = "自定义静默时段";
+"quiet.prompt.message" = "24 小时制。只填数字，冒号会自动补上；\n结束时间早于开始时间表示跨夜。";
+"quiet.prompt.from" = "从";
+"quiet.prompt.to" = "到";
+"quiet.prompt.preview" = "预览：%@";
+"quiet.prompt.preview.empty" = "预览：—";
+"quiet.prompt.save" = "保存";
+"quiet.prompt.cancel" = "取消";
+"quiet.prompt.error.invalid" = "请输入有效的 HH:mm";
+"quiet.prompt.error.digits" = "只能输入数字";
+"quiet.prompt.error.range" = "小时 00–23，分钟 00–59";
+"quiet.prompt.error.incomplete" = "请输入完整时间（HH:mm）";
+"quiet.prompt.error.equal" = "开始和结束时间不能相同";

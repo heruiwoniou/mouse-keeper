@@ -10,13 +10,12 @@ enum QuietHoursPrompt {
         let form = QuietHoursForm(current: current)
 
         let alert = NSAlert()
-        alert.messageText = "自定义静默时段"
-        alert.informativeText = "24 小时制。只填数字，冒号会自动补上；"
-            + "结束时间早于开始时间表示跨夜。"
+        alert.messageText = L10n.string("quiet.prompt.title")
+        alert.informativeText = L10n.string("quiet.prompt.message")
         alert.alertStyle = .informational
         alert.accessoryView = form.view
-        alert.addButton(withTitle: "保存")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L10n.string("quiet.prompt.save"))
+        alert.addButton(withTitle: L10n.string("quiet.prompt.cancel"))
         alert.buttons[0].keyEquivalent = "\r"
         alert.buttons[1].keyEquivalent = "\u{1b}"
 
@@ -37,7 +36,9 @@ private final class QuietHoursForm: NSObject, NSTextFieldDelegate {
     let view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 104))
     let startField = NSTextField()
     let endField = NSTextField()
-    private let previewLabel = NSTextField(labelWithString: "预览：—")
+    private let previewLabel = NSTextField(
+        labelWithString: L10n.string("quiet.prompt.preview.empty")
+    )
     private let errorLabel = NSTextField(labelWithString: "")
     private weak var alert: NSAlert?
     private var isFormatting = false
@@ -56,8 +57,8 @@ private final class QuietHoursForm: NSObject, NSTextFieldDelegate {
             endField.stringValue = current.endTime?.text ?? current.end
         }
 
-        let startCaption = captionLabel("从")
-        let endCaption = captionLabel("到")
+        let startCaption = captionLabel(L10n.string("quiet.prompt.from"))
+        let endCaption = captionLabel(L10n.string("quiet.prompt.to"))
         startCaption.frame = NSRect(x: 0, y: 71, width: 24, height: 20)
         startField.frame = NSRect(x: 28, y: 67, width: 100, height: 24)
         endCaption.frame = NSRect(x: 148, y: 71, width: 24, height: 20)
@@ -150,19 +151,19 @@ private final class QuietHoursForm: NSObject, NSTextFieldDelegate {
                 return false
             }
             if !string.allSatisfy({ $0.isNumber }) {
-                return reject("请输入有效的 HH:mm")
+                return reject(L10n.string("quiet.prompt.error.invalid"))
             }
         }
 
         guard string.allSatisfy({ $0.isNumber }) else {
-            return reject("只能输入数字")
+            return reject(L10n.string("quiet.prompt.error.digits"))
         }
 
         let current = field.stringValue as NSString
         let proposed = current.replacingCharacters(in: range, with: string)
         let digits = proposed.filter { $0.isNumber }
         guard QuietTimeInput.accepts(digits: digits) else {
-            return reject("小时 00–23，分钟 00–59")
+            return reject(L10n.string("quiet.prompt.error.range"))
         }
         return true
     }
@@ -245,14 +246,21 @@ private final class QuietHoursForm: NSObject, NSTextFieldDelegate {
 
         if let start, let end, start != end {
             let window = QuietWindow(start: start.text, end: end.text)
-            previewLabel.stringValue = "预览：\(window.summary)"
+            previewLabel.stringValue = L10n.format(
+                "quiet.prompt.preview",
+                window.summary
+            )
             errorLabel.stringValue = ""
         } else {
-            previewLabel.stringValue = "预览：—"
+            previewLabel.stringValue = L10n.string("quiet.prompt.preview.empty")
             if start == nil || end == nil {
-                errorLabel.stringValue = "请输入完整时间（HH:mm）"
+                errorLabel.stringValue = L10n.string(
+                    "quiet.prompt.error.incomplete"
+                )
             } else {
-                errorLabel.stringValue = "开始和结束时间不能相同"
+                errorLabel.stringValue = L10n.string(
+                    "quiet.prompt.error.equal"
+                )
             }
         }
 
