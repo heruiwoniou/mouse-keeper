@@ -61,7 +61,8 @@ Finder 中的文件名是 `Mouse Keeper.app`。
 - 如果用户恰好在 nudge 期间移动了鼠标，工具不会把光标拉回去。
 - 菜单栏 App 获得「辅助功能」授权后，会在每次 nudge 后补发一个零位移
   `mouseMoved` 事件来重置系统空闲计时器；即使 daemon 本身没有该权限也能生效。
-- 菜单栏 App 提供英文和简体中文界面，跟随 macOS 首选语言。
+- 菜单栏 App 提供英文和简体中文界面，可跟随 macOS 首选语言，也可在菜单中手动
+  切换，切换后立即生效。
 - Universal DMG（`arm64` + `x86_64`），支持 macOS 13+。
 
 ## 要求
@@ -153,6 +154,8 @@ open "$HOME/Applications/Mouse Keeper.app"
   次数和辅助功能权限。
 - 图标会每隔 2 秒刷新一次；从终端执行 `mouse-keeper start/stop/config set`，
   App 也会在 2 秒内同步。
+- **语言** 可在 **跟随系统**、**English**、**简体中文** 之间立即切换，选择会保存，
+  下次启动继续使用。
 - 菜单栏 App 不是必装的；只用 CLI 也完全没问题。
 - **退出菜单栏 App 只会关闭界面，不会自动停止 daemon**；要停止服务请在菜单里点
   “停止”，或执行 `mouse-keeper stop`。

@@ -100,6 +100,8 @@ final class StatusController: NSObject {
                 #selector(chooseCLI)
             ))
             menu.addItem(.separator())
+            menu.addItem(languageItem())
+            menu.addItem(.separator())
             menu.addItem(actionItem(
                 L10n.string("app.quit"),
                 #selector(quit)
@@ -160,6 +162,8 @@ final class StatusController: NSObject {
             ))
         }
 
+        menu.addItem(.separator())
+        menu.addItem(languageItem())
         menu.addItem(.separator())
         menu.addItem(actionItem(
             L10n.string("app.quit"),
@@ -423,6 +427,36 @@ final class StatusController: NSObject {
             && window.endTime?.text == String(parts[1])
     }
 
+    private func languageItem() -> NSMenuItem {
+        let item = NSMenuItem(
+            title: L10n.string("language.menu"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+
+        let options: [(String, AppLanguage)] = [
+            (L10n.string("language.system"), .system),
+            (L10n.string("language.english"), .english),
+            (L10n.string("language.chinese"), .simplifiedChinese),
+        ]
+        for (title, language) in options {
+            let option = actionItem(
+                title,
+                #selector(setLanguage(_:)),
+                representedObject: language.rawValue
+            )
+            if AppLanguage.current == language {
+                option.state = .on
+            }
+            submenu.addItem(option)
+        }
+
+        item.submenu = submenu
+        return item
+    }
+
     private func moreItem(_ current: StatusSnapshot) -> NSMenuItem {
         let item = NSMenuItem(
             title: L10n.string("menu.more"),
@@ -528,6 +562,16 @@ final class StatusController: NSObject {
     @objc private func setQuietPreset(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String else { return }
         runAction(["config", "set", "--quiet", raw])
+    }
+
+    @objc private func setLanguage(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let language = AppLanguage(rawValue: raw)
+        else {
+            return
+        }
+        AppLanguage.set(language)
+        updateStatusItem()
     }
 
     @objc private func customQuietHours() {

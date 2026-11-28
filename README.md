@@ -65,7 +65,8 @@ The project and command name remain `mouse-keeper`; the installed app is
 - After Accessibility is granted to the app, the app posts a zero-delta
   `mouseMoved` event after each nudge to reset the system idle timer, even if
   the daemon itself is not trusted.
-- English and Simplified Chinese UI, following the macOS preferred language.
+- English and Simplified Chinese UI. Follow the macOS preferred language or
+  switch from the menu; the change applies immediately.
 - Universal DMG (`arm64` + `x86_64`) for macOS 13+.
 
 ## Requirements
@@ -159,6 +160,8 @@ open "$HOME/Applications/Mouse Keeper.app"
   the last nudge, nudge count, and Accessibility status.
 - The app refreshes every 2 seconds. `mouse-keeper start/stop/config set` from a
   terminal is reflected within 2 seconds.
+- **Language** switches between **Follow System**, **English**, and
+  **简体中文** immediately; the choice is saved for the next launch.
 - The app is optional; the CLI works on its own.
 - **Quitting the app does not stop the daemon.** Use **Stop** in the menu or
   `mouse-keeper stop`.

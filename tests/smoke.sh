@@ -100,6 +100,18 @@ if command -v swiftc >/dev/null 2>&1; then
         echo "FAIL - localization test did not compile" >&2
         FAILED=1
     fi
+
+    LANGUAGE_TEST="$TMP_DIR/language-test"
+    if swiftc -O -parse-as-library \
+        "$ROOT/Sources/MouseKeeperBar/L10n.swift" \
+        "$ROOT/tests/language.swift" \
+        -o "$LANGUAGE_TEST" >/dev/null 2>&1
+    then
+        check "language override" "$LANGUAGE_TEST" "$ROOT"
+    else
+        echo "FAIL - language test did not compile" >&2
+        FAILED=1
+    fi
 fi
 
 check "version consistency" bash "$ROOT/tests/version.sh"
