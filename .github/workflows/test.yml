@@ -28,3 +28,9 @@ jobs:
 
       - name: Run deterministic tests
         run: make test-ci
+
+      - name: Assemble app bundle and check localizations
+        run: |
+          make app
+          test -f "dist/Mouse Keeper.app/Contents/Resources/en.lproj/Localizable.strings"
+          test -f "dist/Mouse Keeper.app/Contents/Resources/zh-Hans.lproj/Localizable.strings"
