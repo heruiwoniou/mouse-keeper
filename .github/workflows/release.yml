@@ -57,7 +57,8 @@ jobs:
         run: |
           DMG="dist/mouse-keeper-$GITHUB_REF_NAME.dmg"
           test -f "$DMG"
-          shasum -a 256 "$DMG" > dist/SHA256SUMS
+          (cd dist && shasum -a 256 "mouse-keeper-$GITHUB_REF_NAME.dmg" > SHA256SUMS)
+          grep -q "  mouse-keeper-$GITHUB_REF_NAME.dmg$" dist/SHA256SUMS
           cat dist/SHA256SUMS
 
       - name: Build release body
