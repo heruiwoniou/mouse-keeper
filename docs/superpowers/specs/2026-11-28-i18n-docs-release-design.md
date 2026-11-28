@@ -1,7 +1,7 @@
 # Bilingual docs, app localization, and automated releases
 
 Date: 2026-11-28
-Status: Draft for approval
+Status: Approved and implemented on master
 
 ## Intent
 
