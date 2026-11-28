@@ -362,7 +362,7 @@ Notes:
 - System sleep suspends the process. On wake, the wall-clock/uptime gap is
   detected and the timer resets. A quiet window that ended during sleep is
   treated the same way.
-- With an “keep awake” tool such as Orca, the daemon keeps working as long as
+- With a keep-awake tool such as Orca, the daemon keeps working as long as
   the system does not actually sleep. If such a tool prevents system sleep but
   the display still sleeps, mouse-keeper pauses while the display is asleep and
   restarts on wake.
