@@ -77,9 +77,15 @@ if [ -L "$APP/Contents/Resources/mouse-keeper" ]; then
 fi
 
 echo "==> verifying universal slices"
+SPARKLE_BINARY="$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle"
+[ -x "$SPARKLE_BINARY" ] || {
+    echo "error: embedded Sparkle.framework is missing from $APP" >&2
+    exit 1
+}
 for binary in \
     "$APP/Contents/MacOS/mouse-keeper-bar" \
-    "$APP/Contents/Resources/mouse-keeper"
+    "$APP/Contents/Resources/mouse-keeper" \
+    "$SPARKLE_BINARY"
 do
     info="$(lipo -info "$binary")"
     case "$info" in
@@ -125,6 +131,12 @@ Usage
     app then posts an activity event after each nudge.
   - If Accessibility is checked in System Settings but the menu still says
     it is not granted, use "Reset permission and request again...".
+  - The app checks for updates daily. Use Updates > Check for Updates... to
+    check immediately, or Updates > Automatically Check for Updates to turn
+    scheduled checks on or off.
+  - Because the app is ad-hoc signed, an update can invalidate Accessibility.
+    If the menu reports not granted after an update, reset the permission and
+    enable the app again.
 
 Uninstall
   1. Click Stop in the menu bar menu.
@@ -154,6 +166,10 @@ mouse-keeper $VERSION
     “辅助功能：未授权，点击申请…”，给 Mouse Keeper.app 授权即可；
     App 会在每次 nudge 后代发活动事件。
   - 如果列表里已勾选但仍显示未授权，点“重置授权并重新申请…”。
+  - App 默认每天检查一次更新。菜单中的“更新 → 检查更新…”可以立即检查，
+    “更新 → 自动检查更新”可以开启或关闭定时检查。
+  - App 使用 ad-hoc 签名，更新后辅助功能授权可能失效。如果菜单显示未授权，
+    请重置授权并重新申请。
   - 退出 App 不会自动停止 daemon；请先在菜单里点“停止”。
 
 卸载

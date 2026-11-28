@@ -67,6 +67,9 @@ The project and command name remain `mouse-keeper`; the installed app is
   the daemon itself is not trusted.
 - English and Simplified Chinese UI. Follow the macOS preferred language or
   switch from the menu; the change applies immediately.
+- Automatic updates through Sparkle: a daily check, **Updates → Check for
+  Updates…**, and an EdDSA-signed appcast published with each release. The app
+  stops the daemon before installing an update and starts it again afterwards.
 - Universal DMG (`arm64` + `x86_64`) for macOS 13+.
 
 ## Requirements
@@ -137,8 +140,16 @@ entry.
   ```
 
 - The DMG is ad-hoc signed, not notarized.
-- To update, stop the daemon and quit the old app, then drag the new app into
-  Applications and replace it.
+- The app checks for updates daily. Use **Updates → Check for Updates…** to
+  check immediately, and **Updates → Automatically Check for Updates** to turn
+  scheduled checks on or off. Updates are signed and verified before install.
+- The first release with the updater must be installed manually once; later
+  releases can update in place.
+- Because the app is ad-hoc signed, replacing it can invalidate its
+  Accessibility permission. If the menu reports not granted after an update,
+  choose **Reset permission and request again…** and enable the app again.
+- To update without the updater, stop the daemon and quit the old app, then
+  drag the new app into Applications and replace it.
 - To uninstall, choose **Stop** and **Quit Mouse Keeper**, then drag the app to
   the Trash. Optionally delete `~/Library/Application Support/mouse-keeper`.
 - The `install.sh` app and the DMG app share the same bundle identifier; use one
@@ -162,6 +173,9 @@ open "$HOME/Applications/Mouse Keeper.app"
   terminal is reflected within 2 seconds.
 - **Language** switches between **Follow System**, **English**, and
   **简体中文** immediately; the choice is saved for the next launch.
+- **Updates** contains **Check for Updates…** and **Automatically Check for
+  Updates**. The app checks once a day by default and verifies the EdDSA
+  signature before installing.
 - The app is optional; the CLI works on its own.
 - **Quitting the app does not stop the daemon.** Use **Stop** in the menu or
   `mouse-keeper stop`.
@@ -391,6 +405,7 @@ Notes:
 ~/Applications/Mouse Keeper.app/
 ├── Contents/Info.plist
 ├── Contents/MacOS/mouse-keeper-bar
+├── Contents/Frameworks/Sparkle.framework
 └── Contents/Resources/
     ├── AppIcon.icns
     ├── en.lproj/Localizable.strings
@@ -477,10 +492,11 @@ Resources/zh-Hans.lproj/    # Simplified Chinese UI strings
 scripts/build-app.sh        # assemble and sign the app
 scripts/build-universal.sh  # arm64 + x86_64 binaries
 scripts/build-dmg.sh        # universal, self-contained DMG
+scripts/make-appcast.sh     # sign the Sparkle appcast for a DMG
 scripts/release.sh          # prepare release branch/PR, then tag merged master
 scripts/make-icon.sh        # generate the icon
 install.sh                  # install / permission / app / uninstall
-tests/                      # deterministic, localization, and smoke tests
+tests/                      # deterministic, localization, Sparkle, and smoke tests
 ```
 
 ## Contributing
@@ -492,9 +508,10 @@ localization changes must update both `en` and `zh-Hans`.
 
 See [docs/RELEASING.md](docs/RELEASING.md). Releases go through a short-lived
 `release/X.Y.Z` branch and a pull request. After it merges, a pushed `X.Y.Z`
-tag builds the universal DMG and publishes a GitHub Release. The tag must point
-at a commit on `master`, and the release note, tag, CLI version, and Info.plist
-version must agree.
+tag builds the universal DMG, generates a signed `appcast.xml`, and publishes
+both with a GitHub Release. The tag must point at a commit on `master`, and the
+release note, tag, CLI version, and Info.plist version must agree. The stable
+feed is `https://github.com/heruiwoniou/mouse-keeper/releases/latest/download/appcast.xml`.
 
 ## License
 

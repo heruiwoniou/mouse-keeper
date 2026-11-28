@@ -63,6 +63,9 @@ Finder 中的文件名是 `Mouse Keeper.app`。
   `mouseMoved` 事件来重置系统空闲计时器；即使 daemon 本身没有该权限也能生效。
 - 菜单栏 App 提供英文和简体中文界面，可跟随 macOS 首选语言，也可在菜单中手动
   切换，切换后立即生效。
+- 通过 Sparkle 自动更新：默认每天检查一次，菜单提供 **更新 → 检查更新…**，
+  每次发版都会发布带 EdDSA 签名的 appcast。安装更新前 App 会停止 daemon，
+  更新完成后自动重新启动它。
 - Universal DMG（`arm64` + `x86_64`），支持 macOS 13+。
 
 ## 要求
@@ -133,7 +136,13 @@ make dmg
   ```
 
 - 本安装包没有做 Apple 公证（notarization），只使用本地 ad-hoc 签名。
-- 更新时先停止 daemon 并退出旧 App，再把新 App 拖入 Applications 覆盖。
+- App 默认每天检查一次更新。菜单中的 **更新 → 检查更新…** 可以立即检查，
+  **更新 → 自动检查更新** 可以开启或关闭定时检查；更新包会先验证签名再安装。
+- 第一个带自动更新功能的版本仍需手动安装一次，之后的版本可以直接在 App 内更新。
+- App 使用 ad-hoc 签名，覆盖安装后辅助功能授权可能失效。如果菜单显示未授权，
+  点 **重置授权并重新申请…**，再在系统设置中重新打开开关即可。
+- 不使用自动更新时，也可以先停止 daemon 并退出旧 App，再把新 App 拖入
+  Applications 覆盖。
 - 卸载：菜单里点“停止” → “退出 Mouse Keeper”，然后把 App 拖到废纸篓；
   需要的话再删除 `~/Library/Application Support/mouse-keeper`。
 - `install.sh` 安装的 App 与 DMG 里的 App 使用同一个 bundle id，二者选一种即可。
@@ -156,6 +165,8 @@ open "$HOME/Applications/Mouse Keeper.app"
   App 也会在 2 秒内同步。
 - **语言** 可在 **跟随系统**、**English**、**简体中文** 之间立即切换，选择会保存，
   下次启动继续使用。
+- **更新** 菜单包含 **检查更新…** 和 **自动检查更新**。App 默认每天检查一次，
+  安装前会验证 EdDSA 签名。
 - 菜单栏 App 不是必装的；只用 CLI 也完全没问题。
 - **退出菜单栏 App 只会关闭界面，不会自动停止 daemon**；要停止服务请在菜单里点
   “停止”，或执行 `mouse-keeper stop`。
@@ -375,6 +386,7 @@ mouse-keeper doctor     # 当前命令进程的权限状态
 ~/Applications/Mouse Keeper.app/
 ├── Contents/Info.plist
 ├── Contents/MacOS/mouse-keeper-bar
+├── Contents/Frameworks/Sparkle.framework
 └── Contents/Resources/
     ├── AppIcon.icns
     ├── en.lproj/Localizable.strings
@@ -464,10 +476,11 @@ Resources/zh-Hans.lproj/    # 简体中文界面文案
 scripts/build-app.sh        # 组装、签名 .app
 scripts/build-universal.sh  # 生成 arm64 + x86_64 二进制
 scripts/build-dmg.sh        # 生成 Universal、自包含 DMG
+scripts/make-appcast.sh     # 为 DMG 生成带签名的 Sparkle appcast
 scripts/release.sh          # 准备发布分支/PR，再给合并后的 master 打 tag
 scripts/make-icon.sh        # 由 make-icon.swift 生成 .icns
 install.sh                  # 安装 / 申请权限 / 安装 App / 卸载
-tests/                      # 确定性、本地化、smoke 测试
+tests/                      # 确定性、本地化、Sparkle、smoke 测试
 ```
 
 ## 贡献
@@ -479,8 +492,10 @@ tests/                      # 确定性、本地化、smoke 测试
 
 见 [docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md)。发版通过短命的
 `release/X.Y.Z` 分支和 Pull Request 完成；合并后推送 `X.Y.Z` tag，GitHub
-Actions 会构建 Universal DMG 并发布 GitHub Release。tag 必须指向 `master`
-上的提交，且发版文档、tag、CLI 版本和 Info.plist 版本一致。
+Actions 会构建 Universal DMG、生成带签名的 `appcast.xml`，并随 GitHub Release
+一起发布。tag 必须指向 `master` 上的提交，且发版文档、tag、CLI 版本和
+Info.plist 版本一致。固定更新源为
+`https://github.com/heruiwoniou/mouse-keeper/releases/latest/download/appcast.xml`。
 
 ## 许可证
 

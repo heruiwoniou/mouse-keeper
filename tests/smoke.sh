@@ -112,9 +112,22 @@ if command -v swiftc >/dev/null 2>&1; then
         echo "FAIL - language test did not compile" >&2
         FAILED=1
     fi
+
+    UPDATE_HANDOFF_TEST="$TMP_DIR/update-handoff-test"
+    if swiftc -O \
+        "$ROOT/Sources/MouseKeeperBar/UpdateDaemonHandoff.swift" \
+        "$ROOT/tests/update-handoff.swift" \
+        -o "$UPDATE_HANDOFF_TEST" >/dev/null 2>&1
+    then
+        check "update daemon handoff" "$UPDATE_HANDOFF_TEST"
+    else
+        echo "FAIL - update handoff test did not compile" >&2
+        FAILED=1
+    fi
 fi
 
 check "version consistency" bash "$ROOT/tests/version.sh"
+check "Sparkle update configuration" bash "$ROOT/tests/sparkle.sh"
 
 nudge_seen() {
     local output

@@ -1,12 +1,18 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Sparkle
 
 @MainActor
 final class StatusController: NSObject {
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
     private let client = CLIClient()
+    private lazy var updaterController = SPUStandardUpdaterController(
+        startingUpdater: true,
+        updaterDelegate: self,
+        userDriverDelegate: nil
+    )
     private let workQueue = DispatchQueue(
         label: "com.heruiwoniou.mouse-keeper-bar.cli",
         qos: .utility
@@ -48,9 +54,19 @@ final class StatusController: NSObject {
         guard !started else { return }
         started = true
 
+        // The controller is lazy because its delegate is self. Touch it here so
+        // scheduled update checks start at launch, not on the first menu open.
+        _ = updaterController
+
         cliURL = CLIClient.locateCLI()
         if cliURL == nil {
             applyMissingCLI()
+        }
+
+        // Sparkle replaces the app bundle; the detached daemon would otherwise
+        // keep running the old binary. It was stopped before the relaunch.
+        if UpdateDaemonHandoff.consume() {
+            runAction(["start"])
         }
 
         let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
@@ -100,6 +116,7 @@ final class StatusController: NSObject {
                 #selector(chooseCLI)
             ))
             menu.addItem(.separator())
+            menu.addItem(updateItem())
             menu.addItem(languageItem())
             menu.addItem(.separator())
             menu.addItem(actionItem(
@@ -163,6 +180,7 @@ final class StatusController: NSObject {
         }
 
         menu.addItem(.separator())
+        menu.addItem(updateItem())
         menu.addItem(languageItem())
         menu.addItem(.separator())
         menu.addItem(actionItem(
@@ -427,6 +445,32 @@ final class StatusController: NSObject {
             && window.endTime?.text == String(parts[1])
     }
 
+    private func updateItem() -> NSMenuItem {
+        let item = NSMenuItem(
+            title: L10n.string("update.menu"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+
+        submenu.addItem(actionItem(
+            L10n.string("update.check"),
+            #selector(checkForUpdates)
+        ))
+
+        let automatic = actionItem(
+            L10n.string("update.auto"),
+            #selector(toggleAutomaticUpdates(_:))
+        )
+        automatic.state = updaterController.updater
+            .automaticallyChecksForUpdates ? .on : .off
+        submenu.addItem(automatic)
+
+        item.submenu = submenu
+        return item
+    }
+
     private func languageItem() -> NSMenuItem {
         let item = NSMenuItem(
             title: L10n.string("language.menu"),
@@ -562,6 +606,16 @@ final class StatusController: NSObject {
     @objc private func setQuietPreset(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String else { return }
         runAction(["config", "set", "--quiet", raw])
+    }
+
+    @objc private func checkForUpdates() {
+        updaterController.checkForUpdates(nil)
+    }
+
+    @objc private func toggleAutomaticUpdates(_ sender: NSMenuItem) {
+        let updater = updaterController.updater
+        updater.automaticallyChecksForUpdates.toggle()
+        sender.state = updater.automaticallyChecksForUpdates ? .on : .off
     }
 
     @objc private func setLanguage(_ sender: NSMenuItem) {
@@ -990,5 +1044,16 @@ final class StatusController: NSObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard collapsed.count > limit else { return collapsed }
         return String(collapsed.prefix(limit)) + "…"
+    }
+}
+
+extension StatusController: SPUUpdaterDelegate {
+    /// Called after an update is installed and before Sparkle relaunches the
+    /// app. Stop the daemon now so the relaunched app can start the new
+    /// binary instead of leaving the old one running indefinitely.
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        guard snapshot?.running == true, let cli = cliURL else { return }
+        UpdateDaemonHandoff.markNeeded()
+        _ = client.run(cli, ["stop"], captureStandardError: false)
     }
 }

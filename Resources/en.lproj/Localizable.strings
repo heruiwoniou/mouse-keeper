@@ -52,6 +52,9 @@
 "language.system" = "Follow System";
 "language.english" = "English";
 "language.chinese" = "简体中文";
+"update.menu" = "Updates";
+"update.check" = "Check for Updates…";
+"update.auto" = "Automatically Check for Updates";
 "menu.openLog" = "Open log";
 "menu.openStateFolder" = "Open state folder";
 "app.quit" = "Quit Mouse Keeper";
