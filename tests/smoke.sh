@@ -76,7 +76,21 @@ if command -v swiftc >/dev/null 2>&1; then
         echo "FAIL - quiet-time input test did not compile" >&2
         FAILED=1
     fi
+
+    IDLE_TEST="$TMP_DIR/idle-tracker-test"
+    if swiftc -O \
+        "$ROOT/Sources/MouseKeeperCore/IdleTracker.swift" \
+        "$ROOT/tests/idle-tracker.swift" \
+        -o "$IDLE_TEST" >/dev/null 2>&1
+    then
+        check "idle tracker scheduling" "$IDLE_TEST"
+    else
+        echo "FAIL - idle tracker test did not compile" >&2
+        FAILED=1
+    fi
 fi
+
+check "version consistency" bash "$ROOT/tests/version.sh"
 
 nudge_seen() {
     local output
@@ -163,34 +177,40 @@ check "config survives stop" bash -c "test -f '$STATE/config.json'"
 "$BIN" start --idle 2 --distance 1 >/dev/null
 check "short idle threshold saved" config_has idleThreshold 2
 
-# A mouse that is actively being used will (correctly) prevent the nudge. Sample
-# the cursor so that this is reported as a skip instead of a false failure.
-cursor_moved=0
-initial_position="$(cursor_position)"
-for _ in $(seq 1 60); do
+if [ "${MOUSE_KEEPER_TEST_NUDGE:-1}" = "1" ]; then
+    # A mouse that is actively being used will (correctly) prevent the nudge.
+    # Sample the cursor so that this is reported as a skip instead of a false
+    # failure.
+    cursor_moved=0
+    initial_position="$(cursor_position)"
+    for _ in $(seq 1 60); do
+        if nudge_seen; then
+            break
+        fi
+        if [ -n "$initial_position" ] &&
+            [ "$initial_position" != "$(cursor_position)" ]; then
+            cursor_moved=1
+        fi
+        perl -e 'select(undef, undef, undef, 0.2)'
+    done
+
+    if ! nudge_seen; then
+        # Give the daemon a moment to publish the state after a last-moment
+        # nudge.
+        perl -e 'select(undef, undef, undef, 0.5)'
+    fi
+
     if nudge_seen; then
-        break
+        echo "ok   - cursor is nudged after the threshold"
+        check "nudge is logged" bash -c "grep -q 'nudged at' '$STATE/mouse-keeper.log'"
+    elif [ "$cursor_moved" -eq 1 ]; then
+        echo "ok   - nudge skipped: cursor was moved during the test (correct behavior)"
+    else
+        echo "FAIL - no nudge while the cursor stayed idle" >&2
+        FAILED=1
     fi
-    if [ -n "$initial_position" ] &&
-        [ "$initial_position" != "$(cursor_position)" ]; then
-        cursor_moved=1
-    fi
-    perl -e 'select(undef, undef, undef, 0.2)'
-done
-
-if ! nudge_seen; then
-    # Give the daemon a moment to publish the state after a last-moment nudge.
-    perl -e 'select(undef, undef, undef, 0.5)'
-fi
-
-if nudge_seen; then
-    echo "ok   - cursor is nudged after the threshold"
-    check "nudge is logged" bash -c "grep -q 'nudged at' '$STATE/mouse-keeper.log'"
-elif [ "$cursor_moved" -eq 1 ]; then
-    echo "ok   - nudge skipped: cursor was moved during the test (correct behavior)"
 else
-    echo "FAIL - no nudge while the cursor stayed idle" >&2
-    FAILED=1
+    echo "skip - real-cursor nudge disabled (MOUSE_KEEPER_TEST_NUDGE=0)"
 fi
 
 "$BIN" stop >/dev/null
