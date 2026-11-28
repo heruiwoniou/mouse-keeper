@@ -19,9 +19,16 @@ The project has two deliberately low-coupled layers:
 The project and command name remain `mouse-keeper`; the installed app is
 **Mouse Keeper** and the bundle is `Mouse Keeper.app`.
 
+## Screenshots
+
+| Menu | Updates |
+|:---:|:---:|
+| ![Mouse Keeper menu](docs/images/menu-en.png) | ![Updates submenu](docs/images/updates-en.png) |
+
 ## Contents
 
 - [Features](#features)
+- [Screenshots](#screenshots)
 - [Requirements](#requirements)
 - [Install](#install)
 - [DMG installer](#dmg-installer)

@@ -18,9 +18,16 @@ macOS 上的“鼠标保活”小工具。运行期间，后台 daemon 监视光
 项目名和命令名仍然是 `mouse-keeper`；安装后的 App 显示名是 **Mouse Keeper**，
 Finder 中的文件名是 `Mouse Keeper.app`。
 
+## 截图
+
+| 菜单与更新 |
+|:---:|
+| ![Mouse Keeper 菜单](docs/images/menu-zh-Hans.png) |
+
 ## 目录
 
 - [功能](#功能)
+- [截图](#截图)
 - [要求](#要求)
 - [安装](#安装)
 - [DMG 安装包](#dmg-安装包)
