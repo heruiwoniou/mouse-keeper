@@ -1,7 +1,8 @@
 # Bilingual docs, app localization, and automated releases
 
 Date: 2026-11-28
-Status: Approved and implemented on master
+Status: Approved and implemented on master. The release flow is superseded by
+[the release branch design](2026-11-28-release-branch-design.md).
 
 ## Intent
 

@@ -85,9 +85,10 @@ rg -n '"[^"]*[\p{Han}][^"]*"' Sources/MouseKeeperBar
 
 ## 发版文档
 
-每个发布 tag 都必须先有 `docs/releases/<version>.md`，中英双语。
-从 `docs/releases/TEMPLATE.md` 开始写。workflow 会在文件缺失，或 tag、CLI 版本、
-Info.plist 版本不一致时失败。
+每个发布 tag 都必须先有 `docs/releases/<version>.md`，中英双语。把它加在
+`release/<version>` 分支上，通过发版 PR 合并；不要直接提交到 `master`。
+从 `docs/releases/TEMPLATE.md` 开始写。tag 会在合并后的 `master` 提交上创建；
+文件缺失，或 tag、CLI 版本、Info.plist 版本不一致时，release workflow 会失败。
 
 完整流程见 [docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md)。
 

@@ -20,6 +20,13 @@ jobs:
     steps:
       - name: Check out tagged commit
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag is on master
+        run: |
+          git fetch --no-tags origin master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master
 
       - name: Show Swift version
         run: swift --version

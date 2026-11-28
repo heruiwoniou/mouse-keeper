@@ -94,9 +94,11 @@ The last command must produce no output.
 ## Release notes
 
 Every release tag needs a bilingual file at `docs/releases/<version>.md` before
-the tag is created. Start from `docs/releases/TEMPLATE.md`. The release workflow
-fails if the file is missing or if the tag, CLI version, and Info.plist version
-do not agree.
+the tag is created. Add it on the `release/<version>` branch and merge it
+through the release pull request; do not commit it directly to `master`. Start
+from `docs/releases/TEMPLATE.md`. The tag is created on the merged `master`
+commit, and the release workflow fails if the note is missing or if the tag, CLI
+version, and Info.plist version do not agree.
 
 See [docs/RELEASING.md](docs/RELEASING.md) for the full process.
 
