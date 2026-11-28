@@ -3,7 +3,7 @@ import Foundation
 import MouseKeeperCore
 
 public enum CLI {
-    public static let version = "0.3.0"
+    public static let version = "0.4.0"
     private static let binaryName = "mouse-keeper"
 
     public static func run(arguments: [String]) -> Int32 {
