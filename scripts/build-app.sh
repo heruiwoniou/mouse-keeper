@@ -73,6 +73,13 @@ cp "$ROOT/.build/release/mouse-keeper-bar" "$APP/Contents/MacOS/"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/build/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
+# Standard .lproj folders let Bundle.main resolve NSLocalizedString without
+# adding a SwiftPM resource bundle to the menu bar target.
+for lproj in "$ROOT/Resources"/*.lproj; do
+    [ -d "$lproj" ] || continue
+    cp -R "$lproj" "$APP/Contents/Resources/"
+done
+
 if [ "$EMBED_CLI" -eq 1 ]; then
     # A real copy makes the app self-contained: the DMG can be installed by
     # dragging it to Applications without a separate CLI installation.

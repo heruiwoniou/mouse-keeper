@@ -88,6 +88,17 @@ if command -v swiftc >/dev/null 2>&1; then
         echo "FAIL - idle tracker test did not compile" >&2
         FAILED=1
     fi
+
+    LOCALIZATION_TEST="$TMP_DIR/localization-test"
+    if swiftc -O -parse-as-library \
+        "$ROOT/tests/localization.swift" \
+        -o "$LOCALIZATION_TEST" >/dev/null 2>&1
+    then
+        check "localization resources" "$LOCALIZATION_TEST" "$ROOT"
+    else
+        echo "FAIL - localization test did not compile" >&2
+        FAILED=1
+    fi
 fi
 
 check "version consistency" bash "$ROOT/tests/version.sh"
