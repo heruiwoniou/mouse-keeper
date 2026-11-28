@@ -48,6 +48,10 @@
 "menu.reload" = "Reload";
 "menu.reloadStatus" = "Reload status";
 "menu.more" = "More";
+"language.menu" = "Language";
+"language.system" = "Follow System";
+"language.english" = "English";
+"language.chinese" = "简体中文";
 "menu.openLog" = "Open log";
 "menu.openStateFolder" = "Open state folder";
 "app.quit" = "Quit Mouse Keeper";
