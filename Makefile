@@ -11,7 +11,7 @@ app: build
 run-app: app
 	open "dist/Mouse Keeper.app"
 
-dmg: build
+dmg:
 	./scripts/build-dmg.sh
 
 test: build

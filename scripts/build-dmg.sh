@@ -63,8 +63,8 @@ command -v hdiutil >/dev/null 2>&1 || {
 
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/mouse-keeper-dmg.XXXXXX")"
 
-echo "==> building self-contained app"
-"$ROOT/scripts/build-app.sh" --embed-cli --output "$STAGING" >/dev/null
+echo "==> building universal app"
+"$ROOT/scripts/build-app.sh" --universal --embed-cli --output "$STAGING" >/dev/null
 
 APP="$STAGING/Mouse Keeper.app"
 [ -x "$APP/Contents/Resources/mouse-keeper" ] || {
@@ -75,6 +75,29 @@ if [ -L "$APP/Contents/Resources/mouse-keeper" ]; then
     echo "error: embedded CLI is a symlink; DMG must be self-contained" >&2
     exit 1
 fi
+
+echo "==> verifying universal slices"
+for binary in \
+    "$APP/Contents/MacOS/mouse-keeper-bar" \
+    "$APP/Contents/Resources/mouse-keeper"
+do
+    info="$(lipo -info "$binary")"
+    case "$info" in
+        *arm64*) ;;
+        *)
+            echo "error: $binary is missing arm64: $info" >&2
+            exit 1
+            ;;
+    esac
+    case "$info" in
+        *x86_64*) ;;
+        *)
+            echo "error: $binary is missing x86_64: $info" >&2
+            exit 1
+            ;;
+    esac
+    echo "$info"
+done
 
 echo "==> verifying app signature"
 codesign --verify --deep --strict "$APP"
