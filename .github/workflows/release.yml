@@ -53,6 +53,21 @@ jobs:
       - name: Build universal DMG
         run: make dmg
 
+      - name: Generate signed appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          SPARKLE_VERSION=2.10.1
+          SPARKLE_SHA256=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
+          ARCHIVE="$RUNNER_TEMP/Sparkle-$SPARKLE_VERSION.tar.xz"
+          TOOLS="$RUNNER_TEMP/sparkle"
+          curl -fsSL -o "$ARCHIVE" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+          echo "$SPARKLE_SHA256  $ARCHIVE" | shasum -a 256 -c -
+          mkdir -p "$TOOLS"
+          tar -xf "$ARCHIVE" -C "$TOOLS"
+          SPARKLE_BIN="$TOOLS/bin" ./scripts/make-appcast.sh "$GITHUB_REF_NAME"
+
       - name: Generate checksums
         run: |
           DMG="dist/mouse-keeper-$GITHUB_REF_NAME.dmg"
@@ -77,7 +92,7 @@ jobs:
           TAG="$GITHUB_REF_NAME"
           DMG="dist/mouse-keeper-$TAG.dmg"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$DMG" dist/SHA256SUMS --clobber
+            gh release upload "$TAG" "$DMG" dist/SHA256SUMS dist/appcast.xml --clobber
             gh release edit "$TAG" \
               --title "Mouse Keeper $TAG" \
               --notes-file release-body.md
@@ -85,6 +100,7 @@ jobs:
             gh release create "$TAG" \
               "$DMG" \
               dist/SHA256SUMS \
+              dist/appcast.xml \
               --verify-tag \
               --title "Mouse Keeper $TAG" \
               --notes-file release-body.md

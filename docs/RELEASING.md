@@ -120,12 +120,57 @@ Pushing the tag runs `.github/workflows/release.yml` on `macos-15`:
 5. requires `docs/releases/<version>.md`;
 6. runs `make test-ci`;
 7. runs `make dmg` (universal `arm64` + `x86_64`);
-8. writes `dist/SHA256SUMS`;
-9. creates or updates the GitHub Release with the release note as the body and
-   uploads the DMG and checksum.
+8. downloads the pinned Sparkle 2.10.1 tools, verifies their SHA256, and runs
+   `scripts/make-appcast.sh` to create a signed `dist/appcast.xml`;
+9. writes `dist/SHA256SUMS`;
+10. creates or updates the GitHub Release with the release note as the body and
+    uploads the DMG, checksum, and appcast.
 
-`GITHUB_TOKEN` with `contents: write` is sufficient. No personal access token,
-signing certificate, or notarization secret is used.
+`GITHUB_TOKEN` with `contents: write` is sufficient for the release itself. The
+only extra repository secret is `SPARKLE_PRIVATE_KEY`, used to sign the
+appcast. No personal access token, signing certificate, or notarization secret
+is used.
+
+## Sparkle update key
+
+The app checks
+`https://github.com/heruiwoniou/mouse-keeper/releases/latest/download/appcast.xml`
+once a day and verifies each update with the EdDSA public key in
+`Resources/Info.plist` (`SUPublicEDKey`). The matching private key exists only
+as the repository secret `SPARKLE_PRIVATE_KEY`; never commit it or pass it on
+a command line.
+
+Generate a key pair once with the Sparkle tools:
+
+```sh
+generate_keys                 # stores the private key in the login Keychain
+generate_keys -p              # prints the public key for Info.plist
+generate_keys -x /path/to/private-key   # export for the CI secret
+```
+
+The export path must not already exist: Sparkle writes nothing if the file is
+there. Then store the private key:
+
+```sh
+gh secret set SPARKLE_PRIVATE_KEY < /path/to/private-key
+rm /path/to/private-key
+```
+
+To replace the key, generate a new pair, update `SUPublicEDKey`, and update the
+secret in the same release. Existing installations trust only the public key
+they shipped with, so a key rotation needs one manual install.
+
+You can test appcast generation locally with the same tools:
+
+```sh
+SPARKLE_BIN=/path/to/sparkle/bin \
+SPARKLE_PRIVATE_KEY_FILE=/path/to/private-key \
+    ./scripts/make-appcast.sh 0.4.0
+```
+
+The script refuses to run without a DMG at `dist/mouse-keeper-<version>.dmg`,
+checks that the enclosure is signed, and validates the result with `xmllint`
+when available.
 
 ## 6. Verify the release
 
@@ -134,13 +179,24 @@ Check:
 - the GitHub Release exists for the tag;
 - the title is `Mouse Keeper X.Y.Z`;
 - the body contains both language sections and the SHA256 block;
-- assets include `mouse-keeper-X.Y.Z.dmg` and `SHA256SUMS`;
+- assets include `mouse-keeper-X.Y.Z.dmg`, `SHA256SUMS`, and `appcast.xml`;
+- the appcast lists `sparkle:shortVersionString` `X.Y.Z`, the matching
+  `sparkle:version` build number, a `sparkle:edSignature`, and the DMG URL under
+  `releases/download/X.Y.Z/`;
 - `lipo -info` on both app binaries inside the DMG reports `arm64` and `x86_64`;
+- `https://github.com/heruiwoniou/mouse-keeper/releases/latest/download/appcast.xml`
+  returns the new appcast;
 - the README version badge updates automatically from GitHub Releases.
 
 If the workflow fails before creating a release, fix the issue and re-run the
 workflow from the Actions tab. If the release exists but an asset is wrong,
 re-running the workflow updates the body and overwrites the assets.
+
+The first release that contains the updater must be installed manually by
+users still on an older version. From that release onward, **Updates → Check
+for Updates…** and the daily check can install later releases in place. Before
+Sparkle relaunches the app, the app stops the daemon; the relaunched app starts
+it again, so the daemon does not keep running the previous binary.
 
 ## Branch protection
 
@@ -157,9 +213,13 @@ The app and DMG are ad-hoc signed (`codesign --sign -`) and are not notarized.
 Users may need to right-click the app and choose **Open** on first launch; the
 README and DMG install note document this.
 
-Adding Developer ID signing and notarization is a separate change. It requires
-Apple Developer credentials and repository secrets, and must not be added to
-this workflow without an explicit security review.
+Because the app is ad-hoc signed, an update can invalidate its Accessibility
+permission. After an update, the app may need **Reset permission and request
+again…** and the Accessibility toggle re-enabled. Make this clear in release
+notes that include an update. Developer ID signing and notarization would make
+updates seamless; that is a separate change requiring Apple Developer
+credentials and repository secrets, and must not be added to this workflow
+without an explicit security review.
 
 ## Manual fallback
 
@@ -175,5 +235,8 @@ If the script cannot be used:
    annotated tag `git tag -a X.Y.Z -m "Mouse Keeper X.Y.Z"`, and push only the
    tag with `git push origin X.Y.Z`.
 
-Do not publish a release whose note is missing, whose versions disagree, or
-whose tag is not on `master`.
+The tag workflow generates and uploads the appcast automatically. If you publish
+a release by hand, generate the appcast with `scripts/make-appcast.sh`, upload
+`dist/appcast.xml` next to the DMG, and never edit an existing appcast by hand.
+Do not publish a release whose note is missing, whose versions disagree, whose
+tag is not on `master`, or whose appcast is unsigned or points at the wrong DMG.

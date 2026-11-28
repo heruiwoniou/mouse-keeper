@@ -52,6 +52,9 @@
 "language.system" = "跟随系统";
 "language.english" = "English";
 "language.chinese" = "简体中文";
+"update.menu" = "更新";
+"update.check" = "检查更新…";
+"update.auto" = "自动检查更新";
 "menu.openLog" = "打开日志";
 "menu.openStateFolder" = "打开状态文件夹";
 "app.quit" = "退出 Mouse Keeper";

@@ -96,6 +96,23 @@ for lproj in "$ROOT/Resources"/*.lproj; do
     cp -R "$lproj" "$APP/Contents/Resources/"
 done
 
+# Sparkle is linked dynamically. The framework ships inside the app bundle and
+# the executable finds it through this rpath; no system-wide install is needed.
+SPARKLE_FRAMEWORK="$ROOT/.build/out/Products/Release/Sparkle.framework"
+[ -d "$SPARKLE_FRAMEWORK" ] || {
+    echo "error: Sparkle.framework not found at $SPARKLE_FRAMEWORK" >&2
+    echo "       run swift build -c release first." >&2
+    exit 1
+}
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$SPARKLE_FRAMEWORK" "$APP/Contents/Frameworks/Sparkle.framework"
+if ! otool -l "$APP/Contents/MacOS/mouse-keeper-bar" \
+    | grep -q "@executable_path/../Frameworks"
+then
+    install_name_tool -add_rpath "@executable_path/../Frameworks" \
+        "$APP/Contents/MacOS/mouse-keeper-bar"
+fi
+
 if [ "$EMBED_CLI" -eq 1 ]; then
     # A real copy makes the app self-contained: the DMG can be installed by
     # dragging it to Applications without a separate CLI installation.

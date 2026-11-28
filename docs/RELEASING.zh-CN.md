@@ -109,11 +109,53 @@ git push origin 0.3.0
 5. 要求 `docs/releases/<version>.md` 存在；
 6. 运行 `make test-ci`；
 7. 运行 `make dmg`（Universal `arm64` + `x86_64`）；
-8. 生成 `dist/SHA256SUMS`；
-9. 创建或更新 GitHub Release，正文使用发版文档，并上传 DMG 和校验和。
+8. 下载固定版本的 Sparkle 2.10.1 工具并校验 SHA256，运行
+   `scripts/make-appcast.sh` 生成带签名的 `dist/appcast.xml`；
+9. 生成 `dist/SHA256SUMS`；
+10. 创建或更新 GitHub Release，正文使用发版文档，并上传 DMG、校验和与
+    appcast。
 
-只需要 `GITHUB_TOKEN` 的 `contents: write` 权限；不需要个人 token、签名证书或
+发布本身只需要 `GITHUB_TOKEN` 的 `contents: write` 权限。额外的仓库 secret
+只有用于签名 appcast 的 `SPARKLE_PRIVATE_KEY`；不需要个人 token、签名证书或
 公证密钥。
+
+## Sparkle 更新密钥
+
+App 每天检查一次
+`https://github.com/heruiwoniou/mouse-keeper/releases/latest/download/appcast.xml`，
+并用 `Resources/Info.plist` 里的 EdDSA 公钥（`SUPublicEDKey`）验证更新包。
+对应的私钥只保存在仓库 secret `SPARKLE_PRIVATE_KEY` 中；不要提交私钥，也不要
+通过命令行参数传递。
+
+用 Sparkle 工具生成一次密钥对：
+
+```sh
+generate_keys                 # 私钥保存到登录钥匙串
+generate_keys -p              # 打印公钥，填入 Info.plist
+generate_keys -x /path/to/private-key   # 导出给 CI secret
+```
+
+导出路径必须是尚不存在的文件：如果文件已存在，Sparkle 会静默写入空内容。然后
+保存私钥：
+
+```sh
+gh secret set SPARKLE_PRIVATE_KEY < /path/to/private-key
+rm /path/to/private-key
+```
+
+需要更换密钥时，生成新密钥对、更新 `SUPublicEDKey`，并在同一次发版中更新
+secret。已安装的版本只信任它发布时携带的公钥，所以轮换密钥后需要手动安装一次。
+
+可以用同一套工具在本地测试 appcast 生成：
+
+```sh
+SPARKLE_BIN=/path/to/sparkle/bin \
+SPARKLE_PRIVATE_KEY_FILE=/path/to/private-key \
+    ./scripts/make-appcast.sh 0.4.0
+```
+
+脚本要求 `dist/mouse-keeper-<version>.dmg` 已存在，会检查 enclosure 是否已签名，
+并在有 `xmllint` 时校验 XML。
 
 ## 6. 验证 Release
 
@@ -122,12 +164,22 @@ git push origin 0.3.0
 - GitHub Release 已创建，tag 正确；
 - 标题为 `Mouse Keeper X.Y.Z`；
 - 正文包含中英两部分和 SHA256 区块；
-- assets 包含 `mouse-keeper-X.Y.Z.dmg` 和 `SHA256SUMS`；
+- assets 包含 `mouse-keeper-X.Y.Z.dmg`、`SHA256SUMS` 和 `appcast.xml`；
+- appcast 包含 `X.Y.Z` 的 `sparkle:shortVersionString`、对应的
+  `sparkle:version` 构建号、`sparkle:edSignature`，以及
+  `releases/download/X.Y.Z/` 下的 DMG URL；
 - 用 `lipo -info` 检查 DMG 内两个 App 二进制，均包含 `arm64` 和 `x86_64`；
+- `https://github.com/heruiwoniou/mouse-keeper/releases/latest/download/appcast.xml`
+  返回新的 appcast；
 - README 的版本 badge 会自动读取 GitHub Releases。
 
 如果 workflow 在创建 Release 前失败，修复后从 Actions 页面重新运行。
 如果 Release 已存在但 asset 有误，重新运行会更新正文并覆盖 assets。
+
+第一个包含更新器的版本，仍需要旧版本用户手动安装一次。从该版本开始，
+**更新 → 检查更新…** 和每日自动检查都可以直接安装后续版本。Sparkle 重启
+App 前，App 会停止 daemon；新版本启动后会重新启动 daemon，避免它继续运行
+旧二进制。
 
 ## 分支保护
 
@@ -142,8 +194,11 @@ GitHub 上配置一次。
 App 和 DMG 使用 ad-hoc 签名（`codesign --sign -`），没有 Apple 公证。
 用户首次打开可能需要右键 App 选择“打开”；README 和 DMG 安装说明都写了这一点。
 
-加入 Developer ID 签名和公证是另一项独立改动，需要 Apple Developer 凭据和仓库
-secrets；没有明确的安全审查，不要直接加进当前 workflow。
+由于 App 使用 ad-hoc 签名，更新后辅助功能授权可能失效。更新后可能需要点
+**重置授权并重新申请…**，再在系统设置里重新打开开关；包含更新的发版文档应
+明确说明。Developer ID 签名和公证可以让更新过程无缝，但这是另一项独立改动，
+需要 Apple Developer 凭据和仓库 secrets；没有明确的安全审查，不要直接加进
+当前 workflow。
 
 ## 手动兜底流程
 
@@ -158,4 +213,7 @@ secrets；没有明确的安全审查，不要直接加进当前 workflow。
    `git tag -a X.Y.Z -m "Mouse Keeper X.Y.Z"`，并只推送 tag：
    `git push origin X.Y.Z`。
 
-不要发布缺少发版文档、版本号不一致、或 tag 不在 `master` 上的 Release。
+tag workflow 会自动生成并上传 appcast。如果需要手动发布 Release，用
+`scripts/make-appcast.sh` 生成 appcast，把 `dist/appcast.xml` 和 DMG 一起上传，
+不要手工修改已有 appcast。不要发布缺少发版文档、版本号不一致、tag 不在
+`master` 上，或 appcast 未签名 / 指向错误 DMG 的 Release。
